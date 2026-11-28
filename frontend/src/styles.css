@@ -95,6 +95,8 @@ h2 { font-size: 18px; }
 .rankings thead th { border-top: none; color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: 0.08em; }
 .rankings .num { text-align: right; }
 .rk-team { display: flex; align-items: center; gap: 10px; }
+.rk-name { display: flex; align-items: baseline; gap: 10px; min-width: 0; }
+.table-scroll { overflow-x: auto; }
 .clickable { cursor: pointer; }
 .clickable:hover { background: var(--panel-2); }
 
@@ -105,4 +107,17 @@ h2 { font-size: 18px; }
   .swap { margin: 0 auto; transform: rotate(90deg); }
   .headline-spread { font-size: 34px; }
   .score-points { font-size: 36px; }
+  .rankings { padding: 16px 12px; }
+  .rankings th, .rankings td { padding: 8px 5px; }
+  .rankings thead th { letter-spacing: 0.04em; }
+  .rk-team { gap: 8px; }
+  .rk-name { flex-direction: column; align-items: flex-start; gap: 0; }
+}
+
+@media (max-width: 360px) {
+  .rankings { padding: 14px 8px; }
+  .rankings table { font-size: 13px; }
+  .rankings th, .rankings td { padding: 8px 3px; }
+  .rankings thead th { font-size: 11px; letter-spacing: 0.02em; }
+  .rk-team { gap: 6px; }
 }
