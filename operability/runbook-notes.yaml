@@ -1,0 +1,73 @@
+# Repo-specific runbook notes drafted by the opfactory agent. Every item cites the file it
+# came from. Review and edit freely: the factory reuses this file instead of redrafting it.
+slo_checks:
+- text: 'Probe the journeys from outside: `curl -s https://test.probablycollegefootball.com/api/rankings?limit=25`
+    and `/api/teams`, then `/api/predict?team_a={id}&team_b={id}` with two ids from `/api/teams`.'
+  evidence: docs/platform.md
+- text: 'Check that a model is loaded: `curl -s https://test.probablycollegefootball.com/api/model` should
+    return the active run (season, data through, backtest metrics). If there is no active run, predict
+    and rankings cannot be served.'
+  evidence: README.md
+- text: Don't trust `/api/health` alone. It never queries the database, so probes can pass while Neon
+    or the model is broken. Probe `/api/teams` instead.
+  evidence: deploy/charts/pcfb/templates/backend.yaml
+- text: '`api/health` is excluded from OTel traces (`OTEL_PYTHON_EXCLUDED_URLS`), so SLI data comes only
+    from the real API routes.'
+  evidence: deploy/charts/pcfb/templates/_helpers.tpl
+- text: 'Check whether a deploy lines up with the burn: `git fetch && git show origin/env/test:DEPLOYED_SHA`.'
+  evidence: docs/platform.md
+outage_checks:
+- text: Get cluster access. Run `./scripts/tunnel.sh` and leave it running. In a second shell run `./scripts/kubeconfig.sh`,
+    then `export KUBECONFIG=~/.kube/pcfb.yaml`.
+  evidence: docs/platform.md
+- text: '`kubectl get nodes`: both `pcfb-server` and `pcfb-agent` should be Ready. If the API is unreachable,
+    the server Spot VM is likely preempted. In a simulated preemption the API was down for about 2 min
+    15 s.'
+  evidence: docs/platform.md
+- text: '`kubectl get applications -n argocd` to check the sync and health of the test app.'
+  evidence: docs/platform.md
+- text: 'Check the backend: `kubectl get pods -n pcfb-test`, then `kubectl logs -n pcfb-test deploy/backend`.
+    There is 1 replica. The startup probe allows 24 x 5 s before restarts begin.'
+  evidence: deploy/charts/pcfb/templates/backend.yaml
+- text: 'Check telemetry auth: `kubectl get externalsecret -n pcfb-test otel-exporter-otlp-headers`. The
+    header secret is `optional: true`, so the pod still starts without it, but OTLP export to the gateway
+    can fail.'
+  evidence: deploy/charts/pcfb/templates/_helpers.tpl
+- text: Metrics export every 60 s (`OTEL_METRIC_EXPORT_INTERVAL=60000`), so expect at least a minute of
+    lag before the heartbeat clears.
+  evidence: deploy/charts/pcfb/templates/_helpers.tpl
+causes:
+- cause: Spot preemption of a node, or no Spot capacity in us-central1-a
+  signal: Nodes NotReady or the k3s API unreachable; all pods offline while the single server is down
+  evidence: docs/platform.md
+- cause: 'No trained model or empty data: in k8s `AUTO_BOOTSTRAP=false` and `REFRESH_INTERVAL_HOURS=0`,
+    so only the `pcfb-refresh` CronJob loads data'
+  signal: '`/api/model` has no active run; predict and rankings fail while `/api/health` stays green'
+  evidence: deploy/charts/pcfb/templates/_helpers.tpl
+- cause: Refresh job failing (CFBD API errors, bad `CFBD_API_KEY`, or the 1800 s deadline exceeded)
+  signal: Failed `pcfb-refresh` jobs in `kubectl get jobs -n pcfb-test`; stale data in `/api/model`
+  evidence: deploy/charts/pcfb/templates/cronjob.yaml
+- cause: Stale or invalid `DATABASE_URL` / `CFBD_API_KEY` from Secret Manager (ExternalSecret refreshes
+    every 1h)
+  signal: Backend logs show DB connection or auth errors after a rotation
+  evidence: deploy/charts/pcfb/templates/externalsecret.yaml
+- cause: Missing `opfactory-ingest-key`, so the OTLP header secret is not built
+  signal: Heartbeat alert fires while the API responds normally
+  evidence: deploy/charts/pcfb/templates/otel-externalsecret.yaml
+- cause: Bad commit merged to `main` and auto-published to `env/test`
+  signal: '`DEPLOYED_SHA` on `env/test` changed just before the burn started'
+  evidence: .github/workflows/deploy.yml
+recovery:
+- text: 'Reload data and retrain now: `kubectl create job -n pcfb-test refresh-$(date +%s) --from=cronjob/pcfb-refresh`.'
+  evidence: docs/platform.md
+- text: 'Re-sync secrets and restart the backend: `kubectl annotate externalsecret -n pcfb-test pcfb-secrets
+    force-sync=$(date +%s) --overwrite`, then `kubectl rollout restart -n pcfb-test deploy/backend`.'
+  evidence: docs/platform.md
+- text: 'If the DB URL is bad: reset the `pcfb` role password in Neon, run `./scripts/sync-secrets.sh
+    neon test`, then apply to pods as above.'
+  evidence: docs/platform.md
+- text: After a preemption, wait. The managed instance group recreates the VM and it rejoins as the same
+    node. If the zone has no Spot capacity, it stays down until capacity returns.
+  evidence: docs/platform.md
+- text: For a bad deploy, revert through a PR to `main`. `main` is protected, and merging redeploys test.
+  evidence: CLAUDE.md
