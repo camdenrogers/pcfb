@@ -10,8 +10,15 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 
 from .cfbd_client import CFBDClient
-from .models import Game, GameLine, Team, TeamSeason, TeamTalent
-from .normalize import normalize_game, normalize_lines, normalize_talent, normalize_team
+from .models import Game, GameLine, ReturningProduction, Team, TeamGameStat, TeamSeason, TeamTalent
+from .normalize import (
+    normalize_advanced,
+    normalize_game,
+    normalize_lines,
+    normalize_returning,
+    normalize_talent,
+    normalize_team,
+)
 
 log = logging.getLogger(__name__)
 
@@ -47,6 +54,8 @@ def ingest_season(session: Session, client: CFBDClient, season: int) -> dict:
     upsert(session, TeamTalent, talent, ["season", "team"])
 
     lines = ingest_lines(session, client, season)
+    stats = ingest_advanced(session, client, season)
+    returning = ingest_returning(session, client, season)
 
     session.commit()
     counts = {
@@ -56,6 +65,8 @@ def ingest_season(session: Session, client: CFBDClient, season: int) -> dict:
         "completed_games": sum(1 for g in games if g["completed"]),
         "talent_rows": len(talent),
         "line_rows": lines,
+        "advanced_rows": stats,
+        "returning_rows": returning,
     }
     log.info("Ingested %s", counts)
     return counts
@@ -75,5 +86,37 @@ def ingest_lines(session: Session, client: CFBDClient, season: int) -> int:
     return len(rows)
 
 
+def ingest_advanced(session: Session, client: CFBDClient, season: int) -> int:
+    """Per-game team efficiency (garbage time excluded), regular + postseason."""
+    rows = [
+        row
+        for season_type in ("regular", "postseason")
+        for raw in client.advanced_game_stats(season, season_type)
+        if (row := normalize_advanced(raw))
+    ]
+    upsert(session, TeamGameStat, rows, ["game_id", "team"])
+    session.commit()
+    return len(rows)
+
+
+def ingest_returning(session: Session, client: CFBDClient, season: int) -> int:
+    rows = [r for r in (normalize_returning(raw, season) for raw in client.returning_production(season)) if r]
+    upsert(session, ReturningProduction, rows, ["season", "team"])
+    session.commit()
+    return len(rows)
+
+
 def seasons_with_lines(session: Session) -> set[int]:
     return set(session.scalars(select(GameLine.season).distinct()))
+
+
+def seasons_with(session: Session, model) -> set[int]:
+    return set(session.scalars(select(model.season).distinct()))
+
+
+# Per-season extras added after the original ingest; backfilled once for seasons that lack them.
+EXTRAS = {
+    "lines": (GameLine, ingest_lines),
+    "advanced": (TeamGameStat, ingest_advanced),
+    "returning": (ReturningProduction, ingest_returning),
+}

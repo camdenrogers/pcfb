@@ -18,7 +18,7 @@ docker compose logs -f backend   # watch the first-run ingest + train
 - frontend: http://localhost:8080
 - postgres: localhost:5432 (`pcfb`/`pcfb` by default)
 
-On first start, if `AUTO_BOOTSTRAP=true` (default) and no model exists yet, the backend ingests the last `HISTORY_SEASONS` seasons (default 4) from CFBD and trains — usually well under a minute. Data and the trained model persist in the `pgdata` volume across restarts, so a plain `docker compose up -d` after the first run won't re-ingest.
+On first start, if `AUTO_BOOTSTRAP=true` (default) and no model exists yet, the backend ingests the last `HISTORY_SEASONS` seasons (default 10) from CFBD and trains — a few minutes the first time. Data and the trained model persist in the `pgdata` volume across restarts, so a plain `docker compose up -d` after the first run won't re-ingest.
 
 To force a re-ingest + retrain: `docker compose exec backend python -m app.cli refresh` (add `--full` to also re-fetch history seasons, not just the current one).
 
@@ -33,7 +33,7 @@ pip install -r requirements.txt -r requirements-dev.txt
 pytest -v
 ```
 
-30 tests across `tests/test_normalize.py` (CFBD camelCase/snake_case field handling), `tests/test_ratings.py` (the pure-numpy rating model) and `tests/test_picks.py` (spread sign conventions, grading, top-5 locking, ATS backtest). No DB needed — these test `normalize.py`, `model/ratings.py` and `model/picks.py` in isolation.
+36 tests across `tests/test_normalize.py` (CFBD camelCase/snake_case field handling), `tests/test_ratings.py` (the pure-numpy rating model) and `tests/test_picks.py` (spread sign conventions, grading, top-5 locking, ATS backtest). No DB needed — these test `normalize.py`, `model/ratings.py` and `model/picks.py` in isolation.
 
 ## CLI commands
 

@@ -41,7 +41,13 @@ class CFBDClient:
         params = {k: v for k, v in params.items() if v is not None}
         last: httpx.Response | None = None
         for attempt in range(4):
-            resp = self._client.get(path, params=params)
+            try:
+                resp = self._client.get(path, params=params)
+            except httpx.TimeoutException:
+                if attempt == 3:
+                    raise
+                time.sleep(2**attempt)
+                continue
             if resp.status_code in (429, 500, 502, 503, 504):
                 last = resp
                 time.sleep(2**attempt)
@@ -61,6 +67,12 @@ class CFBDClient:
 
     def lines(self, year: int, season_type: str = "regular") -> list[dict]:
         return self._get("/lines", year=year, seasonType=season_type)
+
+    def advanced_game_stats(self, year: int, season_type: str = "regular") -> list[dict]:
+        return self._get("/stats/game/advanced", year=year, seasonType=season_type, excludeGarbageTime="true")
+
+    def returning_production(self, year: int) -> list[dict]:
+        return self._get("/player/returning", year=year)
 
     def talent(self, year: int) -> list[dict]:
         return self._get("/talent", year=year)

@@ -128,3 +128,28 @@ class Pick(Base):
     locked: Mapped[bool] = mapped_column(Boolean, default=False)
     result: Mapped[str | None] = mapped_column(String(4))  # win | loss | push once graded
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+
+
+class TeamGameStat(Base):
+    """Per-play efficiency for one team in one game (CFBD advanced stats, garbage time excluded)."""
+
+    __tablename__ = "team_game_stats"
+
+    game_id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    team: Mapped[str] = mapped_column(String(120), primary_key=True)  # school name, as in games
+    season: Mapped[int] = mapped_column(Integer, index=True)
+    off_ppa: Mapped[float | None] = mapped_column(Float)  # offense: predicted points added per play
+    off_success_rate: Mapped[float | None] = mapped_column(Float)
+    def_ppa: Mapped[float | None] = mapped_column(Float)  # same stats for the opponent's offense
+    def_success_rate: Mapped[float | None] = mapped_column(Float)
+
+
+class ReturningProduction(Base):
+    """Share of last season's offensive production that returns (CFBD /player/returning)."""
+
+    __tablename__ = "returning_production"
+
+    season: Mapped[int] = mapped_column(Integer, primary_key=True)
+    team: Mapped[str] = mapped_column(String(120), primary_key=True)
+    percent_ppa: Mapped[float | None] = mapped_column(Float)
+    percent_passing_ppa: Mapped[float | None] = mapped_column(Float)

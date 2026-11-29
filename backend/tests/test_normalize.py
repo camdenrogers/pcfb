@@ -1,4 +1,11 @@
-from app.normalize import normalize_game, normalize_lines, normalize_talent, normalize_team
+from app.normalize import (
+    normalize_advanced,
+    normalize_game,
+    normalize_lines,
+    normalize_returning,
+    normalize_talent,
+    normalize_team,
+)
 
 
 def test_normalize_game_camel_case():
@@ -45,3 +52,14 @@ def test_normalize_lines_camel_and_snake():
                                   "spread": -2.5, "spread_open": -3.0, "over_under": 51.5}
     assert rows["Bovada"]["spread"] is None and rows["Bovada"]["spread_open"] == -3.0
     assert normalize_lines({"id": None, "lines": []}) == []
+
+
+def test_normalize_advanced_and_returning():
+    raw = {"gameId": 7, "season": 2025, "team": "Georgia", "week": 3,
+           "offense": {"ppa": 0.31, "successRate": 0.52}, "defense": {"ppa": "-0.05", "success_rate": 0.38}}
+    assert normalize_advanced(raw) == {"game_id": 7, "team": "Georgia", "season": 2025, "off_ppa": 0.31,
+                                       "off_success_rate": 0.52, "def_ppa": -0.05, "def_success_rate": 0.38}
+    assert normalize_advanced({"gameId": 7, "season": 2025}) is None
+    r = normalize_returning({"team": "Utah", "percentPPA": 0.6, "percentPassingPPA": None}, 2026)
+    assert r == {"season": 2026, "team": "Utah", "percent_ppa": 0.6, "percent_passing_ppa": None}
+    assert normalize_returning({"percentPPA": 0.5}, 2026) is None

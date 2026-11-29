@@ -20,4 +20,4 @@ refresh:
     requests: {cpu: 100m, memory: 192Mi}
     limits: {memory: 512Mi}
 
-historySeasons: "4"
+historySeasons: "10"

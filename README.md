@@ -88,11 +88,13 @@ points(team vs opp) = mu + offense[team] − defense[opp] ± hfa/2     (0 on a n
 Ratings are solved by **weighted ridge regression toward a preseason prior** (`backend/app/model/ratings.py`):
 
 - **Opponent adjustment.** Scoring 35 against an elite defense counts for more than 35 against a weak one, because both teams' ratings are fit simultaneously.
-- **Preseason prior.** Each team's prior is last season's final rating × `carryover` plus a roster-talent bump (247 Sports talent composite z-score × `talent_coef`). `prior_weight` is roughly how many games the prior is worth, so it carries September and fades as real results come in.
+- **Preseason prior.** Each team's prior is last season's final rating × `carryover` plus a roster-talent bump (247 Sports talent composite z-score × `talent_coef`) plus a returning-production bump on offense (z-score of the share of last season's offensive PPA that returns × `returning_coef`). `prior_weight` is roughly how many games the prior is worth, so it carries September and fades as real results come in.
 - **Recency.** Game weights decay with a `half_life_weeks` half-life, so recent form matters more.
 - **Blowout dampening.** Margin past `blowout_cap` (28) only counts at `blowout_excess` (30%), so running up the score doesn't inflate a rating.
 - **FCS opponents** are pooled into one pseudo-team.
 - **Season chaining.** Seasons are fit oldest → newest, and each one's final ratings seed the next one's prior.
+
+**Efficiency blend.** Two more ratings are fit the same way on per-play stats instead of points: EPA per play and success rate (CFBD advanced game stats, garbage time excluded). The predicted margin is a fixed blend of the three, `0.817 × points + 0.038 × EPA + 0.363 × success rate`, with weights fitted on 2018–2024 walk-forward predictions. Projected totals still come from the points model. Developed with separate fit (2018–2022), validation (2023–2024) and one-time test (2025–2026) seasons: on the test seasons, error fell from 12.43 to 12.32 points (95% CI of the change −0.23 to −0.01, resampling weeks); the Vegas closing line was 11.75. Rest/travel, weather and a backup-QB signal were tested and didn't help. `train` stores both the blend's backtest and the previous model's (`backtest_previous_model`) so the comparison stays visible.
 
 **Prediction.** For a neutral site, projected points are `mu + off_A − def_B` and `mu + off_B − def_A`. The spread is the difference, rounded to the nearest half point. Win probability is `Φ(margin / σ)`, where σ is the RMSE from the backtest.
 
@@ -128,7 +130,7 @@ scripts/               platform helper scripts
 
 ### Schema
 
-`teams`, `team_seasons` (FBS membership by season), `games`, `team_talent`, `game_lines` (spread per game and sportsbook), `model_runs` (params, metrics, σ, HFA, active flag), `team_ratings` (per-run offense/defense/net/rank), `picks` (pick, line, edge, top-5 flag, lock and result per game). Each training run is stored, so you can compare model versions over time.
+`teams`, `team_seasons` (FBS membership by season), `games`, `team_talent`, `game_lines` (spread per game and sportsbook), `team_game_stats` (per-game EPA and success rate), `returning_production`, `model_runs` (params, metrics, σ, HFA, active flag), `team_ratings` (per-run offense/defense/net/rank), `picks` (pick, line, edge, top-5 flag, lock and result per game). Each training run is stored, so you can compare model versions over time.
 
 ## Ideas for next POCs
 

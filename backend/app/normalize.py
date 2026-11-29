@@ -116,3 +116,35 @@ def normalize_lines(raw: dict) -> list[dict]:
             "over_under": _float(pick(line, "overUnder", "over_under")),
         }
     return list(rows.values())
+
+
+def normalize_advanced(raw: dict) -> dict | None:
+    """One CFBD /stats/game/advanced row (a team's offense and defense in a game)."""
+    game_id = _int(pick(raw, "gameId", "game_id"))
+    team = pick(raw, "team")
+    season = _int(pick(raw, "season"))
+    if game_id is None or not team or season is None:
+        return None
+    off = pick(raw, "offense", default=None) or {}
+    dfn = pick(raw, "defense", default=None) or {}
+    return {
+        "game_id": game_id,
+        "team": team,
+        "season": season,
+        "off_ppa": _float(pick(off, "ppa")),
+        "off_success_rate": _float(pick(off, "successRate", "success_rate")),
+        "def_ppa": _float(pick(dfn, "ppa")),
+        "def_success_rate": _float(pick(dfn, "successRate", "success_rate")),
+    }
+
+
+def normalize_returning(raw: dict, season: int) -> dict | None:
+    team = pick(raw, "team")
+    if not team:
+        return None
+    return {
+        "season": _int(pick(raw, "season", "year")) or season,
+        "team": team,
+        "percent_ppa": _float(pick(raw, "percentPPA", "percent_ppa")),
+        "percent_passing_ppa": _float(pick(raw, "percentPassingPPA", "percent_passing_ppa")),
+    }
