@@ -15,6 +15,7 @@ locals {
     admin-token-prod        = "prod"
     database-url-test       = "test"
     database-url-prod       = "prod"
+    opfactory-ingest-key    = "shared"
   }
 }
 
