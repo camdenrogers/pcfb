@@ -51,6 +51,7 @@ python -m app.cli backtest                    # walk-forward accuracy of the act
 python -m app.cli tune --apply                # grid-search hyperparameters, retrain with the best
 python -m app.cli predict Georgia "Ohio State"
 python -m app.cli picks                       # update and print this week's picks against the spread
+python -m app.cli fit-selector [--write]      # refit the Brain Trust selector (2021-2024), check on 2025-2026
 ```
 
 ## API
@@ -100,7 +101,7 @@ Ratings are solved by **weighted ridge regression toward a preseason prior** (`b
 
 **Evaluation.** `backtest` replays the two most recent seasons with games, including one in progress, week by week, predicting each week using only games played before it. It reports MAE, RMSE, bias, and straight-up accuracy on FBS-vs-FBS games. `tune` grid-searches the main hyperparameters against walk-forward MAE.
 
-**Picks against the spread.** Each refresh also pulls betting lines from CFBD. For every game in this week's slate (in bowl season, every bowl), the model's game-day line (with home-field advantage unless the site is neutral) is compared with the sportsbook's: DraftKings, else Bovada, else ESPN Bet. The **edge** is the gap in points, and picks are ranked by it. The top 5 are the Broad Street Brain Trust Picks of the Week. A pick is frozen at kickoff with the line it was made against and graded when the game ends, so the season record isn't rebuilt with hindsight. A game can't join or leave the top 5 once it has started. `backtest` also reports the against-the-spread record of the walk-forward predictions vs. closing lines, overall, by edge and for each week's top 5.
+**Picks against the spread.** Each refresh pulls betting lines from CFBD. Every game in this week's slate (in bowl season, every bowl) gets one pick, made the first time we see its opening line and never recomputed: the model's game-day line (home-field advantage unless neutral) vs. the sportsbook's opener (DraftKings, else Bovada, else ESPN Bet, else any book; the opener and closer always come from the same book). Picks are ranked by the **selector**'s estimated chance of covering at the opener. The selector is a small regression, fitted on 2021–2024, that predicts how far the line will move from open to close toward the model's side (a much less noisy target than final scores), using the edge, key numbers, early-season weeks, big spreads and Power 4/Group of 5 matchups; the predicted move becomes a cover probability via how margins fall around closing lines. **Broad Street Brain Trust** picks are up to 5 per slate with an estimate of 55% or better, so some weeks have fewer or none, and a game can't join or leave the list once it has kicked off. Each pick is graded at the opener and at the line when it was made, and its open-to-close line movement is recorded (closing line value). Checked on 2025–2026: the rule went 61–48–3 (56.0%) against openers with the line moving its way 84% of the time, vs. 49.7% and 69% for a plain top 5 by edge; against closing lines the same picks lose, so the value is only at the opener. Refit with `python -m app.cli fit-selector [--write]`; the frozen fit is `backend/app/model/selector.json`. Picks made after a game's line has already opened (such as the first week after deploying) couldn't have been bet at the opener; `line_at_pick` records what was actually available.
 
 Ratings shown in the UI are centered on the FBS average, so a **+20 net rating** means "20 points better than an average FBS team on a neutral field."
 
@@ -130,7 +131,7 @@ scripts/               platform helper scripts
 
 ### Schema
 
-`teams`, `team_seasons` (FBS membership by season), `games`, `team_talent`, `game_lines` (spread per game and sportsbook), `team_game_stats` (per-game EPA and success rate), `returning_production`, `model_runs` (params, metrics, σ, HFA, active flag), `team_ratings` (per-run offense/defense/net/rank), `picks` (pick, line, edge, top-5 flag, lock and result per game). Each training run is stored, so you can compare model versions over time.
+`teams`, `team_seasons` (FBS membership by season), `games`, `team_talent`, `game_lines` (spread per game and sportsbook), `team_game_stats` (per-game EPA and success rate), `returning_production`, `model_runs` (params, metrics, σ, HFA, active flag), `team_ratings` (per-run offense/defense/net/rank), `opener_picks` (pick at the opener, selector estimate, Brain Trust flag, lock, results and line movement per game). Each training run is stored, so you can compare model versions over time.
 
 ## Ideas for next POCs
 

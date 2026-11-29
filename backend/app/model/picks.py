@@ -15,7 +15,8 @@ import statistics
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 
-BRAIN_TRUST_SIZE = 5
+BRAIN_TRUST_SIZE = 5  # at most this many Brain Trust picks per slate
+BRAIN_TRUST_MIN_P = 0.55  # estimated chance of covering at the opener needed to qualify
 MIN_EDGE = 0.01  # below this the model agrees with the market: no pick
 
 
@@ -64,23 +65,29 @@ class Candidate:
     """A pick as stored between refreshes. ``locked`` once the game has kicked off."""
 
     game_id: int
-    edge: float  # absolute edge in points
+    score: float  # what the Brain Trust ranks by (estimated chance of covering)
     locked: bool
     brain_trust: bool
 
 
-def choose_brain_trust(picks: Sequence[Candidate], size: int = BRAIN_TRUST_SIZE) -> set[int]:
-    """Game ids in the top ``size``, chosen so a selection is never changed after kickoff.
+def choose_brain_trust(picks: Sequence[Candidate], size: int = BRAIN_TRUST_SIZE,
+                       min_score: float = float("-inf")) -> set[int]:
+    """Game ids in the Brain Trust: up to ``size``, never changed after kickoff.
 
-    Locked picks keep whatever membership they had when their game started. The remaining
-    slots go to not-yet-started games with the biggest edge. So a game can't join or leave
-    the list once it has been played, and the record isn't rebuilt with hindsight.
+    Locked picks keep whatever membership they had when their game started. The remaining slots
+    go to not-yet-started games with the highest score, if it is at least ``min_score``. So a game
+    can't join or leave the list once it has been played, and the record isn't rebuilt with hindsight.
     """
     chosen = {p.game_id for p in picks if p.locked and p.brain_trust}
     open_slots = max(0, size - len(chosen))
-    unlocked = sorted((p for p in picks if not p.locked), key=lambda p: (-p.edge, p.game_id))
+    unlocked = sorted((p for p in picks if not p.locked and p.score >= min_score), key=lambda p: (-p.score, p.game_id))
     chosen.update(p.game_id for p in unlocked[:open_slots])
     return chosen
+
+
+def line_move_toward(side: str, open_spread: float, close_spread: float) -> float:
+    """Points the line moved toward ``side`` between open and close (closing line value)."""
+    return (open_spread - close_spread) if side == "home" else (close_spread - open_spread)
 
 
 def record(results: Iterable[str | None]) -> dict:

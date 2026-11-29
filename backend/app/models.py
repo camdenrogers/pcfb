@@ -110,23 +110,35 @@ class GameLine(Base):
 
 
 class Pick(Base):
-    """The model's pick for a game against the market line. Frozen once the game kicks off."""
+    """The model's pick for a game, made once at the opening line and never recomputed.
 
-    __tablename__ = "picks"
+    Brain Trust membership can still change until kickoff (see ``picks.choose_brain_trust``).
+    ``close_spread`` follows the same book's line until the game ends, so the final value is the
+    closing line. (Replaces the earlier ``picks`` table, which priced picks at the current line.)
+    """
+
+    __tablename__ = "opener_picks"
 
     game_id: Mapped[int] = mapped_column(Integer, primary_key=True)
     season: Mapped[int] = mapped_column(Integer, index=True)
     season_type: Mapped[str] = mapped_column(String(20))
     week: Mapped[int | None] = mapped_column(Integer)
     run_id: Mapped[int | None] = mapped_column(Integer)  # model run that made the pick
-    spread: Mapped[float] = mapped_column(Float)  # market home spread the pick was made against
-    book: Mapped[str | None] = mapped_column(String(60))  # sportsbook that line came from
+    book: Mapped[str] = mapped_column(String(60))
+    open_spread: Mapped[float] = mapped_column(Float)  # opening home spread the pick is graded against
+    line_at_pick: Mapped[float] = mapped_column(Float)  # the book's home spread when we made the pick
+    close_spread: Mapped[float | None] = mapped_column(Float)  # latest line; the closing line once played
     model_margin: Mapped[float] = mapped_column(Float)  # model's predicted home margin
-    side: Mapped[str | None] = mapped_column(String(4))  # home | away | None (no edge)
-    edge: Mapped[float] = mapped_column(Float)  # absolute edge, points
+    side: Mapped[str] = mapped_column(String(4))  # home | away
+    edge: Mapped[float] = mapped_column(Float)  # points between the model's line and the opener
+    predicted_move: Mapped[float] = mapped_column(Float)  # selector: expected line move toward side
+    p_cover: Mapped[float] = mapped_column(Float)  # selector: estimated chance of covering at the opener
     brain_trust: Mapped[bool] = mapped_column(Boolean, default=False)
     locked: Mapped[bool] = mapped_column(Boolean, default=False)
-    result: Mapped[str | None] = mapped_column(String(4))  # win | loss | push once graded
+    result: Mapped[str | None] = mapped_column(String(4))  # vs the opener: win | loss | push
+    result_at_pick: Mapped[str | None] = mapped_column(String(4))  # vs line_at_pick
+    line_move: Mapped[float | None] = mapped_column(Float)  # final open->close move toward side
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
 
 

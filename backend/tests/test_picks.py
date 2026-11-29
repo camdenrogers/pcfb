@@ -61,7 +61,7 @@ def test_grade(side, spread, home, away, expected):
     assert grade(side, spread, home, away) == expected
 
 
-def test_brain_trust_picks_top_edges_when_nothing_has_started():
+def test_brain_trust_picks_top_scores_when_nothing_has_started():
     picks = [Candidate(i, e, False, False) for i, e in enumerate([1, 9, 3, 7, 5, 8, 2])]
     assert choose_brain_trust(picks) == {1, 5, 3, 4, 2}
 
