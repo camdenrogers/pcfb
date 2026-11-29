@@ -131,6 +131,10 @@ h2 { font-size: 18px; }
 .slate-head h3 { margin: 0; font-size: 16px; }
 .slate p { margin: 6px 0 8px; }
 .picks-note { margin: 18px 0 0; line-height: 1.5; }
+.bt-none { margin: 6px 4px 2px; font-size: 14px; line-height: 1.5; }
+.move { font-size: 12px; font-weight: 700; white-space: nowrap; }
+.move.good { color: var(--good); }
+.move.bad { color: var(--bad); }
 
 .footer { margin-top: 32px; font-size: 12px; color: var(--muted); display: grid; gap: 6px; text-align: center; }
 

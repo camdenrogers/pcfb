@@ -21,7 +21,7 @@ from ..models import (
     TeamSeason,
     TeamTalent,
 )
-from .picks import ats_backtest, market_spread
+from .picks import PREFERRED_BOOKS, ats_backtest, market_spread
 from .ratings import (
     DEFAULT_SIGMA,
     FCS_KEY,
@@ -252,6 +252,39 @@ def market_lines(session: Session, *, game_ids=None, seasons=None) -> dict[int, 
         by_game[gid][provider] = spread
     out = {gid: market_spread(books) for gid, books in by_game.items()}
     return {gid: v for gid, v in out.items() if v is not None}
+
+
+def opening_lines(session: Session, *, game_ids=None, seasons=None) -> dict[int, tuple[str, float, float]]:
+    """``{game_id: (book, opening home spread, current/closing home spread)}``, both from the same book.
+
+    Uses the first preferred book that has both numbers, else any book that does (alphabetically).
+    """
+    from collections import defaultdict
+
+    q = select(GameLine.game_id, GameLine.provider, GameLine.spread_open, GameLine.spread)
+    if game_ids is not None:
+        q = q.where(GameLine.game_id.in_(list(game_ids)))
+    if seasons is not None:
+        q = q.where(GameLine.season.in_(list(seasons)))
+    by_game: dict[int, dict] = defaultdict(dict)
+    for gid, provider, opn, cur in session.execute(q):
+        if opn is not None and cur is not None:
+            by_game[gid][provider] = (float(opn), float(cur))
+    out = {}
+    for gid, books in by_game.items():
+        order = [b for b in PREFERRED_BOOKS if b in books] + sorted(set(books) - set(PREFERRED_BOOKS))
+        book = order[0]
+        out[gid] = (book, *books[book])
+    return out
+
+
+def week_order(session: Session, season: int, when: datetime | None) -> float:
+    """Model week index of a date in a season (same anchor as ``load_season``)."""
+    first = session.scalar(select(func.min(Game.start_date)).where(
+        Game.season == season, Game.completed.is_(True), Game.home_points.is_not(None)))
+    if first is None or when is None:
+        return 0.0
+    return float((when.date() - _week_anchor(first.date())).days // 7)
 
 
 def _closing_spreads(session: Session, seasons) -> dict[int, float]:

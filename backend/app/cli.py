@@ -7,6 +7,7 @@
     python -m app.cli tune --apply            # grid-search the points model's hyperparameters on walk-forward MAE
     python -m app.cli predict Georgia "Ohio State"
     python -m app.cli picks                   # update and print this week's picks against the spread
+    python -m app.cli fit-selector            # refit the Brain Trust selector (2021-2024) and check it (2025-2026)
 """
 from __future__ import annotations
 
@@ -35,6 +36,10 @@ def main(argv: list[str] | None = None) -> None:
     t = sub.add_parser("tune")
     t.add_argument("--apply", action="store_true", help="retrain with the best parameters")
     sub.add_parser("picks")
+    fs = sub.add_parser("fit-selector")
+    fs.add_argument("--fit", type=int, nargs=2, default=[2021, 2024], metavar=("FIRST", "LAST"))
+    fs.add_argument("--check", type=int, nargs=2, default=[2025, 2026], metavar=("FIRST", "LAST"))
+    fs.add_argument("--write", action="store_true", help="save to app/model/selector.json")
     pr = sub.add_parser("predict")
     pr.add_argument("team_a")
     pr.add_argument("team_b")
@@ -91,13 +96,24 @@ def main(argv: list[str] | None = None) -> None:
             update_picks(s)
             res = get_picks(s)
         slate = res["slate"] or {}
-        print(f"{slate.get('season')} {slate.get('label')}  (lines as of {res['lines_updated_at']})")
+        print(f"{slate.get('season')} {slate.get('label')}  (picks updated {res.get('lines_updated_at')})")
         for r in res["picks"]:
             star = "*" if r["brain_trust"] else " "
-            at = "vs" if r["neutral_site"] else ("vs" if r["side"] == "home" else "at")
-            print(f"{star}{r['rank']:>3}. {r['pick']['school']} {r['pick_line']:+g} {at} {r['opponent']['school']}"
-                  f"  | model {r['model_line']:+.1f}  edge {r['edge']:.1f}  {r['result'] or ''}")
-        _print(res["records"])
+            at = "vs" if r["neutral_site"] or r["side"] == "home" else "at"
+            now_ = "" if r["current_line"] is None else f" (now {r['current_line']:+g})"
+            print(f"{star}{r['rank']:>3}. {r['pick']['school']} {r['open_line']:+g}{now_} {at} {r['opponent']['school']}"
+                  f"  | model {r['model_line']:+.1f}  edge {r['edge']:.1f}  p {r['p_cover']:.1%}  {r['result'] or ''}")
+        _print({"records": res["records"], "line_moves": res["line_moves"]})
+    elif args.cmd == "fit-selector":
+        from .model.selector_fit import fit_and_check
+
+        with SessionLocal() as s:
+            sel = fit_and_check(s, range(args.fit[0], args.fit[1] + 1), range(args.check[0], args.check[1] + 1))
+        _print({"beta": dict(zip(__import__("app.model.selector", fromlist=["FEATURES"]).FEATURES,
+                                 [round(b, 3) for b in sel.beta])), **sel.meta})
+        if args.write:
+            sel.save()
+            print("Saved app/model/selector.json")
     elif args.cmd == "predict":
         from .models import Team
 

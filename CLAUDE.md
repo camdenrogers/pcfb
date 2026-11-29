@@ -33,7 +33,7 @@ pip install -r requirements.txt -r requirements-dev.txt
 pytest -v
 ```
 
-36 tests across `tests/test_normalize.py` (CFBD camelCase/snake_case field handling), `tests/test_ratings.py` (the pure-numpy rating model) and `tests/test_picks.py` (spread sign conventions, grading, top-5 locking, ATS backtest). No DB needed — these test `normalize.py`, `model/ratings.py` and `model/picks.py` in isolation.
+43 tests across `tests/test_normalize.py` (CFBD camelCase/snake_case field handling), `tests/test_ratings.py` (the pure-numpy rating model) `tests/test_picks.py` (spread sign conventions, grading, top-5 locking, ATS backtest) and `tests/test_selector.py` (Brain Trust selector). No DB needed — these test `normalize.py`, `model/ratings.py` and `model/picks.py` in isolation.
 
 ## CLI commands
 
@@ -48,6 +48,7 @@ python -m app.cli backtest                        # walk-forward MAE/RMSE/bias/w
 python -m app.cli tune [--apply]                   # grid-search hyperparameters on walk-forward MAE; --apply retrains with the winner
 python -m app.cli predict Georgia "Ohio State"    # spread + win prob by team name
 python -m app.cli picks                           # update + print this week's picks against the spread
+python -m app.cli fit-selector [--write]          # refit the Brain Trust selector; --write updates selector.json
 ```
 
 ## Key endpoints
