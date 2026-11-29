@@ -1,0 +1,97 @@
+# Vendor-neutral alert spec. Backend adapters compile it; see terraform/ for Grafana.
+service: pcfb-backend
+environment: test
+alerts:
+- name: get-a-matchup-prediction-availability-fast-burn
+  service: pcfb-backend
+  environment: test
+  kind: burn-rate
+  severity: page
+  for_duration: 2m
+  summary: pcfb-backend get-a-matchup-prediction-availability is burning error budget
+    14.4x too fast (test)
+  runbook: runbooks/get-a-matchup-prediction-availability-fast-burn.md
+  slo: get-a-matchup-prediction-availability
+  factor: 14.4
+  long_window: 1h
+  short_window: 5m
+  threshold: 0.072
+- name: get-a-matchup-prediction-availability-slow-burn
+  service: pcfb-backend
+  environment: test
+  kind: burn-rate
+  severity: page
+  for_duration: 15m
+  summary: pcfb-backend get-a-matchup-prediction-availability is burning error budget
+    6x too fast (test)
+  runbook: runbooks/get-a-matchup-prediction-availability-slow-burn.md
+  slo: get-a-matchup-prediction-availability
+  factor: 6.0
+  long_window: 6h
+  short_window: 30m
+  threshold: 0.03
+- name: get-a-matchup-prediction-latency-fast-burn
+  service: pcfb-backend
+  environment: test
+  kind: burn-rate
+  severity: page
+  for_duration: 2m
+  summary: pcfb-backend get-a-matchup-prediction-latency is burning error budget 14.4x
+    too fast (test)
+  runbook: runbooks/get-a-matchup-prediction-latency-fast-burn.md
+  slo: get-a-matchup-prediction-latency
+  factor: 14.4
+  long_window: 1h
+  short_window: 5m
+  threshold: 0.72
+- name: get-a-matchup-prediction-latency-slow-burn
+  service: pcfb-backend
+  environment: test
+  kind: burn-rate
+  severity: page
+  for_duration: 15m
+  summary: pcfb-backend get-a-matchup-prediction-latency is burning error budget 6x
+    too fast (test)
+  runbook: runbooks/get-a-matchup-prediction-latency-slow-burn.md
+  slo: get-a-matchup-prediction-latency
+  factor: 6.0
+  long_window: 6h
+  short_window: 30m
+  threshold: 0.3
+- name: browse-power-ratings-availability-fast-burn
+  service: pcfb-backend
+  environment: test
+  kind: burn-rate
+  severity: page
+  for_duration: 2m
+  summary: pcfb-backend browse-power-ratings-availability is burning error budget
+    14.4x too fast (test)
+  runbook: runbooks/browse-power-ratings-availability-fast-burn.md
+  slo: browse-power-ratings-availability
+  factor: 14.4
+  long_window: 1h
+  short_window: 5m
+  threshold: 0.072
+- name: browse-power-ratings-availability-slow-burn
+  service: pcfb-backend
+  environment: test
+  kind: burn-rate
+  severity: page
+  for_duration: 15m
+  summary: pcfb-backend browse-power-ratings-availability is burning error budget
+    6x too fast (test)
+  runbook: runbooks/browse-power-ratings-availability-slow-burn.md
+  slo: browse-power-ratings-availability
+  factor: 6.0
+  long_window: 6h
+  short_window: 30m
+  threshold: 0.03
+- name: not-reporting
+  service: pcfb-backend
+  environment: test
+  kind: heartbeat
+  severity: page
+  for_duration: 5m
+  summary: pcfb-backend has sent no telemetry for 10m (test)
+  runbook: runbooks/not-reporting.md
+  absent_for: 10m
