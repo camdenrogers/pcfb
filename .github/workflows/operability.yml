@@ -8,6 +8,7 @@ on:
   push:
     branches: ["main"]
     paths: ["operability/**", ".github/workflows/operability.yml"]
+  workflow_dispatch:  # re-apply by hand (Actions → Operability → Run workflow), e.g. after a failed apply
 
 permissions:
   contents: read
@@ -77,7 +78,7 @@ jobs:
       mode: plan
 
   apply:
-    if: github.event_name == 'push'
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
     needs: validate
     permissions:
       contents: read
