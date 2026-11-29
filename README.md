@@ -50,6 +50,7 @@ python -m app.cli train                       # retrain from what's in Postgres
 python -m app.cli backtest                    # walk-forward accuracy of the active params
 python -m app.cli tune --apply                # grid-search hyperparameters, retrain with the best
 python -m app.cli predict Georgia "Ohio State"
+python -m app.cli picks                       # update and print this week's picks against the spread
 ```
 
 ## API
@@ -61,6 +62,7 @@ python -m app.cli predict Georgia "Ohio State"
 | GET | `/api/teams` | FBS teams with offense/defense/net ratings and rank |
 | GET | `/api/rankings?limit=25` | Power ratings, best first |
 | GET | `/api/predict?team_a={id}&team_b={id}` | Neutral-site spread, projected score, win probability |
+| GET | `/api/picks` | This week's slate (or all bowls) against the sportsbook spread, ranked by edge, with the top 5 and records |
 | POST | `/api/admin/refresh` | Re-ingest + retrain in the background (header `X-Admin-Token`) |
 
 Example `/api/predict` response (abridged):
@@ -96,6 +98,8 @@ Ratings are solved by **weighted ridge regression toward a preseason prior** (`b
 
 **Evaluation.** `backtest` replays the two most recent seasons with games, including one in progress, week by week, predicting each week using only games played before it. It reports MAE, RMSE, bias, and straight-up accuracy on FBS-vs-FBS games. `tune` grid-searches the main hyperparameters against walk-forward MAE.
 
+**Picks against the spread.** Each refresh also pulls betting lines from CFBD. For every game in this week's slate (in bowl season, every bowl), the model's game-day line (with home-field advantage unless the site is neutral) is compared with the sportsbook's: DraftKings, else Bovada, else ESPN Bet. The **edge** is the gap in points, and picks are ranked by it. The top 5 are the Broad Street Brain Trust Picks of the Week. A pick is frozen at kickoff with the line it was made against and graded when the game ends, so the season record isn't rebuilt with hindsight. A game can't join or leave the top 5 once it has started. `backtest` also reports the against-the-spread record of the walk-forward predictions vs. closing lines, overall, by edge and for each week's top 5.
+
 Ratings shown in the UI are centered on the FBS average, so a **+20 net rating** means "20 points better than an average FBS team on a neutral field."
 
 ## Project layout
@@ -124,11 +128,10 @@ scripts/               platform helper scripts
 
 ### Schema
 
-`teams`, `team_seasons` (FBS membership by season), `games`, `team_talent`, `model_runs` (params, metrics, σ, HFA, active flag), `team_ratings` (per-run offense/defense/net/rank). Each training run is stored, so you can compare model versions over time.
+`teams`, `team_seasons` (FBS membership by season), `games`, `team_talent`, `game_lines` (spread per game and sportsbook), `model_runs` (params, metrics, σ, HFA, active flag), `team_ratings` (per-run offense/defense/net/rank), `picks` (pick, line, edge, top-5 flag, lock and result per game). Each training run is stored, so you can compare model versions over time.
 
 ## Ideas for next POCs
 
-- Ingest betting lines (`/lines`) and report against-the-spread record vs. the market
 - Add efficiency features (`/stats/game/advanced`: EPA/play, success rate) as a second rating component
 - Projected game-day spreads with home field and travel, plus a weekly slate page
 - Alembic migrations, auth, and a managed deploy (Render/Fly/Cloud Run + managed Postgres)

@@ -10,7 +10,8 @@ from datetime import date, datetime, timedelta, timezone
 from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
-from ..models import Game, ModelRun, Team, TeamRating, TeamSeason, TeamTalent
+from ..models import Game, GameLine, ModelRun, Team, TeamRating, TeamSeason, TeamTalent
+from .picks import ats_backtest, market_spread
 from .ratings import (
     DEFAULT_SIGMA,
     FCS_KEY,
@@ -18,8 +19,9 @@ from .ratings import (
     ModelParams,
     Ratings,
     SeasonData,
-    backtest,
     fit_chain,
+    summarize,
+    walk_forward,
     win_probability,
 )
 
@@ -64,7 +66,8 @@ def load_season(session: Session, season: int) -> tuple[SeasonData, datetime | N
             order = float((g.start_date.date() - anchor).days // 7)
         else:
             order = float((g.week or 0) + (20 if g.season_type == "postseason" else 0))
-        games.append(GameRecord(season, order, h, a, float(g.home_points), float(g.away_points), bool(g.neutral_site)))
+        games.append(GameRecord(season, order, h, a, float(g.home_points), float(g.away_points),
+                                bool(g.neutral_site), game_id=g.id))
 
     # talent composite -> z-score among FBS teams
     names = dict(session.execute(select(Team.school, Team.id).where(Team.id.in_(fbs))).all())
@@ -116,8 +119,12 @@ def train(session: Session, params: ModelParams | None = None, run_backtest: boo
     if run_backtest:
         eval_seasons = [d.season for d in data[1:] if d.games][-BACKTEST_SEASONS:]
         if eval_seasons:
-            bt = backtest(data, params, eval_seasons)
+            preds = walk_forward(data, params, eval_seasons)
+            bt = summarize(preds)
             metrics = {"backtest": bt.to_dict(), "backtest_seasons": eval_seasons}
+            spreads = _closing_spreads(session, eval_seasons)
+            if spreads:
+                metrics["ats"] = ats_backtest(preds, spreads)
             if bt.n >= 100:
                 sigma = bt.rmse
 
@@ -157,6 +164,27 @@ def train(session: Session, params: ModelParams | None = None, run_backtest: boo
     log.info("Trained model run %s: season %s through %s (%s games), hfa=%.2f sigma=%.2f",
              run.id, run.season, through_label, run.games_used, run.hfa, run.sigma)
     return run
+
+
+def market_lines(session: Session, *, game_ids=None, seasons=None) -> dict[int, tuple[float, str]]:
+    """``{game_id: (home spread, source book)}``: the market line per game (see ``picks.market_spread``)."""
+    from collections import defaultdict
+
+    q = select(GameLine.game_id, GameLine.provider, GameLine.spread)
+    if game_ids is not None:
+        q = q.where(GameLine.game_id.in_(list(game_ids)))
+    if seasons is not None:
+        q = q.where(GameLine.season.in_(list(seasons)))
+    by_game: dict[int, dict] = defaultdict(dict)
+    for gid, provider, spread in session.execute(q):
+        by_game[gid][provider] = spread
+    out = {gid: market_spread(books) for gid, books in by_game.items()}
+    return {gid: v for gid, v in out.items() if v is not None}
+
+
+def _closing_spreads(session: Session, seasons) -> dict[int, float]:
+    """Market home spread per game for the given seasons (closing lines once played)."""
+    return {gid: spread for gid, (spread, _) in market_lines(session, seasons=seasons).items()}
 
 
 def active_params(session: Session) -> ModelParams | None:

@@ -93,3 +93,38 @@ class TeamRating(Base):
     rating: Mapped[float] = mapped_column(Float)  # offense + defense: neutral-site margin vs average FBS team
     rank: Mapped[int] = mapped_column(Integer)
     games_played: Mapped[int] = mapped_column(Integer, default=0)
+
+
+class GameLine(Base):
+    """A sportsbook's spread for a game, as CFBD last reported it (the closing line once played)."""
+
+    __tablename__ = "game_lines"
+
+    game_id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    provider: Mapped[str] = mapped_column(String(60), primary_key=True)
+    season: Mapped[int] = mapped_column(Integer, index=True)
+    spread: Mapped[float | None] = mapped_column(Float)  # home team's line: -3.5 = home favored by 3.5
+    spread_open: Mapped[float | None] = mapped_column(Float)
+    over_under: Mapped[float | None] = mapped_column(Float)
+    fetched_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+
+
+class Pick(Base):
+    """The model's pick for a game against the market line. Frozen once the game kicks off."""
+
+    __tablename__ = "picks"
+
+    game_id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    season: Mapped[int] = mapped_column(Integer, index=True)
+    season_type: Mapped[str] = mapped_column(String(20))
+    week: Mapped[int | None] = mapped_column(Integer)
+    run_id: Mapped[int | None] = mapped_column(Integer)  # model run that made the pick
+    spread: Mapped[float] = mapped_column(Float)  # market home spread the pick was made against
+    book: Mapped[str | None] = mapped_column(String(60))  # sportsbook that line came from
+    model_margin: Mapped[float] = mapped_column(Float)  # model's predicted home margin
+    side: Mapped[str | None] = mapped_column(String(4))  # home | away | None (no edge)
+    edge: Mapped[float] = mapped_column(Float)  # absolute edge, points
+    brain_trust: Mapped[bool] = mapped_column(Boolean, default=False)
+    locked: Mapped[bool] = mapped_column(Boolean, default=False)
+    result: Mapped[str | None] = mapped_column(String(4))  # win | loss | push once graded
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)

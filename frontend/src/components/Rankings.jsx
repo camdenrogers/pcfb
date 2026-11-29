@@ -4,9 +4,8 @@ import { signed } from '../format.js'
 export default function Rankings({ teams, onPick, limit = 25 }) {
   const top = [...teams].sort((x, y) => x.rank - y.rank).slice(0, limit)
   return (
-    <section className="rankings">
-      <h2>Power ratings · Top {limit}</h2>
-      <p className="muted">Net rating = expected margin vs. an average FBS team on a neutral field. Click a team to add it to the matchup.</p>
+    <div className="rankings">
+      <p className="muted">Top {limit}. Net rating = expected margin vs. an average FBS team on a neutral field. Click a team to add it to the matchup.</p>
       <div className="table-scroll">
         <table>
           <thead>
@@ -39,6 +38,6 @@ export default function Rankings({ teams, onPick, limit = 25 }) {
           </tbody>
         </table>
       </div>
-    </section>
+    </div>
   )
 }

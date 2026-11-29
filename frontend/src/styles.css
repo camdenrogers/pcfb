@@ -88,7 +88,11 @@ h2 { font-size: 18px; }
 .compare tbody th { color: var(--muted); font-weight: 500; font-size: 13px; }
 .compare td.better { color: var(--good); font-weight: 700; }
 
-.rankings { margin-top: 28px; padding: 22px; background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); }
+.board { margin-top: 28px; padding: 22px; background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); }
+.tabs { display: inline-flex; gap: 4px; padding: 4px; margin-bottom: 16px; background: var(--panel-2); border: 1px solid var(--border); border-radius: 999px; }
+.tab { padding: 7px 16px; border: none; border-radius: 999px; background: transparent; color: var(--muted); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
+.tab:hover { color: var(--text); }
+.tab.active { background: var(--accent); color: #111827; }
 .rankings p { margin: 0 0 12px; font-size: 13px; }
 .rankings table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
 .rankings th, .rankings td { padding: 8px; border-top: 1px solid var(--border); text-align: left; }
@@ -100,6 +104,34 @@ h2 { font-size: 18px; }
 .clickable { cursor: pointer; }
 .clickable:hover { background: var(--panel-2); }
 
+.picks-empty { padding: 18px 4px; text-align: center; }
+.brain-trust { padding: 16px; margin-bottom: 22px; border-radius: var(--radius); border: 1px solid #2f6b3f;
+  background: linear-gradient(160deg, #173525 0%, var(--panel) 65%); }
+.bt-head { display: flex; align-items: center; gap: 14px; margin-bottom: 10px; }
+.bt-logo { flex-shrink: 0; filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.45)); }
+.bt-kicker { font-size: 12px; text-transform: uppercase; letter-spacing: 0.1em; color: #9bd3a8; font-weight: 700; }
+.bt-title { font-size: 24px; margin: 2px 0 2px; }
+.bt-record { font-size: 13px; }
+.pick-list { list-style: none; margin: 0; padding: 0; }
+.pick-row { display: grid; grid-template-columns: 22px 28px 1fr auto auto; align-items: center; gap: 10px; padding: 10px 6px; border-top: 1px solid var(--border); border-radius: 8px; }
+.pick-list .pick-row:first-child { border-top: none; }
+.pick-rank { color: var(--muted); font-variant-numeric: tabular-nums; text-align: right; font-size: 13px; }
+.pick-main { min-width: 0; }
+.pick-line { font-size: 15px; }
+.pick-sub { font-size: 12px; margin-top: 2px; }
+.pick-nums { text-align: right; font-variant-numeric: tabular-nums; }
+.pick-edge { font-weight: 700; font-size: 14px; color: var(--accent); }
+.pick-model { font-size: 12px; }
+.pick-when { font-size: 12px; color: var(--muted); min-width: 64px; text-align: right; }
+.pick-result { display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; border-radius: 50%; font-weight: 800; font-size: 13px; justify-self: end; margin-left: 38px; }
+.pick-result.win { background: color-mix(in srgb, var(--good) 25%, transparent); color: var(--good); }
+.pick-result.loss { background: color-mix(in srgb, var(--bad) 25%, transparent); color: var(--bad); }
+.pick-result.push { background: var(--panel-2); color: var(--muted); }
+.slate-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.slate-head h3 { margin: 0; font-size: 16px; }
+.slate p { margin: 6px 0 8px; }
+.picks-note { margin: 18px 0 0; line-height: 1.5; }
+
 .footer { margin-top: 32px; font-size: 12px; color: var(--muted); display: grid; gap: 6px; text-align: center; }
 
 @media (max-width: 700px) {
@@ -107,7 +139,11 @@ h2 { font-size: 18px; }
   .swap { margin: 0 auto; transform: rotate(90deg); }
   .headline-spread { font-size: 34px; }
   .score-points { font-size: 36px; }
-  .rankings { padding: 16px 12px; }
+  .board { padding: 16px 12px; }
+  .pick-row { grid-template-columns: 18px 28px 1fr auto; gap: 8px; padding: 10px 2px; }
+  .pick-row .pick-when, .pick-row .pick-result { grid-column: 3 / 5; grid-row: 2; justify-self: start; margin-left: 0; min-width: 0; text-align: left; }
+  .pick-row .pick-result { width: 22px; height: 22px; font-size: 12px; }
+  .bt-title { font-size: 21px; }
   .rankings th, .rankings td { padding: 8px 5px; }
   .rankings thead th { letter-spacing: 0.04em; }
   .rk-team { gap: 8px; }
@@ -115,7 +151,7 @@ h2 { font-size: 18px; }
 }
 
 @media (max-width: 360px) {
-  .rankings { padding: 14px 8px; }
+  .board { padding: 14px 8px; }
   .rankings table { font-size: 13px; }
   .rankings th, .rankings td { padding: 8px 3px; }
   .rankings thead th { font-size: 11px; letter-spacing: 0.02em; }

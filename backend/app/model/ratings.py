@@ -49,6 +49,7 @@ class GameRecord:
     home_points: float
     away_points: float
     neutral: bool = False
+    game_id: int | None = None  # CFBD game id, when known
 
     @property
     def margin(self) -> float:
@@ -267,30 +268,26 @@ def _metrics(pairs: list[tuple[float, float]]) -> dict:
     }
 
 
-def backtest(
+def walk_forward(
     seasons: Sequence[SeasonData],
     params: ModelParams,
     eval_seasons: Iterable[int] | None = None,
-) -> BacktestResult:
-    """Walk-forward backtest: every week is predicted using only games played before it.
+) -> dict[int, list[tuple[GameRecord, float]]]:
+    """Predict every FBS-vs-FBS game of the eval seasons using only games played before its week.
 
-    By default every season except the oldest is evaluated (the oldest has no
-    prior-season ratings to start from). Only FBS-vs-FBS games are scored.
+    Returns ``{season: [(game, predicted home margin), ...]}``. By default every season except
+    the oldest is evaluated (the oldest has no prior-season ratings to start from).
     """
     ordered = sorted(seasons, key=lambda s: s.season)
-    if eval_seasons is None:
-        eval_set = {s.season for s in ordered[1:]}
-    else:
-        eval_set = set(eval_seasons)
+    eval_set = {s.season for s in ordered[1:]} if eval_seasons is None else set(eval_seasons)
 
-    all_pairs: list[tuple[float, float]] = []
-    per_season: dict[int, dict] = {}
+    out: dict[int, list[tuple[GameRecord, float]]] = {}
     prev: Ratings | None = None
     for sd in ordered:
         if sd.season in eval_set and sd.games:
             teams = list(sd.teams) + [FCS_KEY]
             priors = build_priors(teams, prev, sd.talent_z, params)
-            pairs: list[tuple[float, float]] = []
+            preds: list[tuple[GameRecord, float]] = []
             for o in sorted({g.order for g in sd.games}):
                 train = [g for g in sd.games if g.order < o]
                 test = [g for g in sd.games if g.order == o and g.home != FCS_KEY and g.away != FCS_KEY]
@@ -298,14 +295,30 @@ def backtest(
                     continue
                 r = fit_ratings(train, priors, params, teams)
                 for g in test:
-                    pred = r.predict_margin(g.home, g.away, home=None if g.neutral else g.home)
-                    pairs.append((pred, g.margin))
-            per_season[sd.season] = _metrics(pairs)
-            all_pairs.extend(pairs)
+                    preds.append((g, r.predict_margin(g.home, g.away, home=None if g.neutral else g.home)))
+            out[sd.season] = preds
         prev = fit_season(sd, prev, params)
+    return out
 
-    m = _metrics(all_pairs)
-    return BacktestResult(per_season=per_season, **m)
+
+def backtest(
+    seasons: Sequence[SeasonData],
+    params: ModelParams,
+    eval_seasons: Iterable[int] | None = None,
+) -> BacktestResult:
+    """Walk-forward accuracy (MAE, RMSE, bias, straight-up) over the eval seasons. See ``walk_forward``."""
+    return summarize(walk_forward(seasons, params, eval_seasons))
+
+
+def summarize(preds: Mapping[int, Sequence[tuple[GameRecord, float]]]) -> BacktestResult:
+    """Accuracy metrics for ``walk_forward`` output."""
+    per_season: dict[int, dict] = {}
+    all_pairs: list[tuple[float, float]] = []
+    for season, items in preds.items():
+        pairs = [(pred, g.margin) for g, pred in items]
+        per_season[season] = _metrics(pairs)
+        all_pairs.extend(pairs)
+    return BacktestResult(per_season=per_season, **_metrics(all_pairs))
 
 
 def tune(

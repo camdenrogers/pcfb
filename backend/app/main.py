@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 from . import pipeline
 from .config import settings
 from .db import get_session, init_db
+from .model.picks_service import get_picks
 from .model.service import LoadedModel, get_active_model, predict
 from .schemas import ModelInfo, Prediction, TeamOut
 
@@ -124,6 +125,13 @@ def predict_matchup(
     if missing:
         raise HTTPException(404, f"Unknown FBS team id(s): {missing}")
     return {**predict(model, team_a, team_b), "model": _model_info(model)}
+
+
+@app.get("/api/picks")
+def picks(session: Session = Depends(get_session)) -> dict:
+    """This week's slate (or bowl season) against the market spread, ranked by edge."""
+    _require_model(session)
+    return get_picks(session)
 
 
 @app.post("/api/admin/refresh")

@@ -1,13 +1,14 @@
 import { useCallback, useEffect, useState } from 'react'
-import { fetchModel, fetchPrediction, fetchTeams } from './api.js'
+import { fetchModel, fetchPicks, fetchPrediction, fetchTeams } from './api.js'
 import TeamPicker from './components/TeamPicker.jsx'
 import PredictionCard from './components/PredictionCard.jsx'
-import Rankings from './components/Rankings.jsx'
+import Board from './components/Board.jsx'
 
 export default function App() {
   const [status, setStatus] = useState('loading') // loading | ready | not_ready | error
   const [model, setModel] = useState(null)
   const [teams, setTeams] = useState([])
+  const [picks, setPicks] = useState(null)
   const [teamA, setTeamA] = useState(null)
   const [teamB, setTeamB] = useState(null)
   const [prediction, setPrediction] = useState(null)
@@ -25,6 +26,8 @@ export default function App() {
       setTeams(await fetchTeams())
       setStatus('ready')
       setError(null)
+      // Picks are optional: if they fail, the page still works with just the ratings tab.
+      fetchPicks().then(setPicks).catch(() => setPicks(null))
     } catch (e) {
       setError(e.message)
       setStatus('error')
@@ -69,6 +72,16 @@ export default function App() {
     if (!teamA) setTeamA(team)
     else if (!teamB) setTeamB(team)
     else setTeamB(team)
+    window.scrollTo({ top: 0, behavior: 'smooth' })
+  }
+
+  function pickFromGame(p) {
+    const byId = (id) => teams.find((t) => t.id === id)
+    const a = byId(p.pick.id)
+    const b = byId(p.opponent.id)
+    if (!a || !b) return
+    setTeamA(a)
+    setTeamB(b)
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }
 
@@ -130,7 +143,7 @@ export default function App() {
               <div className="notice subtle">Select two teams to generate a spread.</div>
             )}
 
-            <Rankings teams={teams} onPick={pickFromRankings} />
+            <Board teams={teams} picks={picks} onPickTeam={pickFromRankings} onPickGame={pickFromGame} />
           </>
         )}
       </main>
