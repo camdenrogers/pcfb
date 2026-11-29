@@ -6,6 +6,7 @@
     python -m app.cli backtest
     python -m app.cli tune --apply            # grid-search hyperparameters on walk-forward MAE
     python -m app.cli predict Georgia "Ohio State"
+    python -m app.cli picks                   # update and print this week's picks against the spread
 """
 from __future__ import annotations
 
@@ -33,6 +34,7 @@ def main(argv: list[str] | None = None) -> None:
     sub.add_parser("backtest")
     t = sub.add_parser("tune")
     t.add_argument("--apply", action="store_true", help="retrain with the best parameters")
+    sub.add_parser("picks")
     pr = sub.add_parser("predict")
     pr.add_argument("team_a")
     pr.add_argument("team_b")
@@ -41,7 +43,7 @@ def main(argv: list[str] | None = None) -> None:
     from . import pipeline
     from .db import SessionLocal, init_db
     from .model import service
-    from .model.ratings import ModelParams, backtest, tune
+    from .model.ratings import ModelParams, summarize, tune, walk_forward
 
     init_db()
     if args.cmd == "init-db":
@@ -63,7 +65,13 @@ def main(argv: list[str] | None = None) -> None:
         if not evals:
             raise SystemExit("Need at least two ingested seasons to backtest.")
         if args.cmd == "backtest":
-            _print({"params": base.to_dict(), "seasons": evals, **backtest(data, base, evals).to_dict()})
+            from .model.picks import ats_backtest
+
+            preds = walk_forward(data, base, evals)
+            with SessionLocal() as s:
+                spreads = service._closing_spreads(s, evals)
+            _print({"params": base.to_dict(), "seasons": evals, **summarize(preds).to_dict(),
+                    "ats": ats_backtest(preds, spreads) if spreads else None})
         else:
             best, res, _ = tune(data, base, eval_seasons=evals,
                                 progress=lambda i, n, c, mae: print(f"[{i}/{n}] {c} MAE={mae:.3f}"))
@@ -72,6 +80,20 @@ def main(argv: list[str] | None = None) -> None:
                 with SessionLocal() as s:
                     run = service.train(s, params=best)
                 print(f"Retrained with tuned params -> model run {run.id}")
+    elif args.cmd == "picks":
+        from .model.picks_service import get_picks, update_picks
+
+        with SessionLocal() as s:
+            update_picks(s)
+            res = get_picks(s)
+        slate = res["slate"] or {}
+        print(f"{slate.get('season')} {slate.get('label')}  (lines as of {res['lines_updated_at']})")
+        for r in res["picks"]:
+            star = "*" if r["brain_trust"] else " "
+            at = "vs" if r["neutral_site"] else ("vs" if r["side"] == "home" else "at")
+            print(f"{star}{r['rank']:>3}. {r['pick']['school']} {r['pick_line']:+g} {at} {r['opponent']['school']}"
+                  f"  | model {r['model_line']:+.1f}  edge {r['edge']:.1f}  {r['result'] or ''}")
+        _print(res["records"])
     elif args.cmd == "predict":
         from .models import Team
 

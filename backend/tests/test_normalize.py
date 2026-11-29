@@ -1,4 +1,4 @@
-from app.normalize import normalize_game, normalize_talent, normalize_team
+from app.normalize import normalize_game, normalize_lines, normalize_talent, normalize_team
 
 
 def test_normalize_game_camel_case():
@@ -31,3 +31,17 @@ def test_normalize_team_and_talent():
     assert normalize_talent({"year": 2025, "team": "Georgia", "talent": "1009.5"}, 2025)["talent"] == 1009.5
     assert normalize_talent({"school": "Georgia", "talent": 990}, 2024)["season"] == 2024
     assert normalize_talent({"team": "X", "talent": None}, 2024) is None
+
+
+def test_normalize_lines_camel_and_snake():
+    raw = {"id": 42, "season": 2026, "lines": [
+        {"provider": "DraftKings", "spread": -2.5, "spreadOpen": -3, "overUnder": "51.5"},
+        {"provider": "Bovada", "spread": None, "spread_open": "-3", "over_under": None},
+        {"spread": -1},  # no provider: dropped
+    ]}
+    rows = {r["provider"]: r for r in normalize_lines(raw)}
+    assert set(rows) == {"DraftKings", "Bovada"}
+    assert rows["DraftKings"] == {"game_id": 42, "season": 2026, "provider": "DraftKings",
+                                  "spread": -2.5, "spread_open": -3.0, "over_under": 51.5}
+    assert rows["Bovada"]["spread"] is None and rows["Bovada"]["spread_open"] == -3.0
+    assert normalize_lines({"id": None, "lines": []}) == []

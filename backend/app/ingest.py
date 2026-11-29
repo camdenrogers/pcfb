@@ -2,14 +2,16 @@
 from __future__ import annotations
 
 import logging
+from datetime import datetime, timezone
 from typing import Iterable
 
+from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 
 from .cfbd_client import CFBDClient
-from .models import Game, Team, TeamSeason, TeamTalent
-from .normalize import normalize_game, normalize_talent, normalize_team
+from .models import Game, GameLine, Team, TeamSeason, TeamTalent
+from .normalize import normalize_game, normalize_lines, normalize_talent, normalize_team
 
 log = logging.getLogger(__name__)
 
@@ -44,6 +46,8 @@ def ingest_season(session: Session, client: CFBDClient, season: int) -> dict:
     talent = [t for t in (normalize_talent(r, season) for r in client.talent(season)) if t]
     upsert(session, TeamTalent, talent, ["season", "team"])
 
+    lines = ingest_lines(session, client, season)
+
     session.commit()
     counts = {
         "season": season,
@@ -51,6 +55,25 @@ def ingest_season(session: Session, client: CFBDClient, season: int) -> dict:
         "games": len(games),
         "completed_games": sum(1 for g in games if g["completed"]),
         "talent_rows": len(talent),
+        "line_rows": lines,
     }
     log.info("Ingested %s", counts)
     return counts
+
+
+def ingest_lines(session: Session, client: CFBDClient, season: int) -> int:
+    """Betting lines for a season (regular + postseason), one row per game and sportsbook."""
+    now = datetime.now(timezone.utc)
+    rows = [
+        {**row, "fetched_at": now}
+        for season_type in ("regular", "postseason")
+        for raw in client.lines(season, season_type)
+        for row in normalize_lines(raw)
+    ]
+    upsert(session, GameLine, rows, ["game_id", "provider"])
+    session.commit()
+    return len(rows)
+
+
+def seasons_with_lines(session: Session) -> set[int]:
+    return set(session.scalars(select(GameLine.season).distinct()))

@@ -87,3 +87,32 @@ def normalize_talent(raw: dict, season: int) -> dict | None:
     if not team:
         return None
     return {"season": _int(pick(raw, "year", "season")) or season, "team": team, "talent": talent}
+
+
+def _float(value: Any) -> float | None:
+    try:
+        return None if value is None or value == "" else float(value)
+    except (TypeError, ValueError):
+        return None
+
+
+def normalize_lines(raw: dict) -> list[dict]:
+    """One CFBD /lines game -> one row per sportsbook. ``spread`` is the home team's line."""
+    game_id = _int(pick(raw, "id"))
+    season = _int(pick(raw, "season"))
+    if game_id is None or season is None:
+        return []
+    rows: dict[str, dict] = {}
+    for line in pick(raw, "lines", default=None) or []:
+        provider = pick(line, "provider")
+        if not provider:
+            continue
+        rows[provider] = {
+            "game_id": game_id,
+            "season": season,
+            "provider": str(provider)[:60],
+            "spread": _float(pick(line, "spread")),
+            "spread_open": _float(pick(line, "spreadOpen", "spread_open")),
+            "over_under": _float(pick(line, "overUnder", "over_under")),
+        }
+    return list(rows.values())

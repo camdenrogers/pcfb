@@ -33,7 +33,7 @@ pip install -r requirements.txt -r requirements-dev.txt
 pytest -v
 ```
 
-12 tests across `tests/test_normalize.py` (CFBD camelCase/snake_case field handling) and `tests/test_ratings.py` (the pure-numpy rating model). No DB needed — these test `normalize.py` and `model/ratings.py` in isolation.
+30 tests across `tests/test_normalize.py` (CFBD camelCase/snake_case field handling), `tests/test_ratings.py` (the pure-numpy rating model) and `tests/test_picks.py` (spread sign conventions, grading, top-5 locking, ATS backtest). No DB needed — these test `normalize.py`, `model/ratings.py` and `model/picks.py` in isolation.
 
 ## CLI commands
 
@@ -47,11 +47,12 @@ python -m app.cli train                           # retrain from what's already 
 python -m app.cli backtest                        # walk-forward MAE/RMSE/bias/winner-accuracy of the active params
 python -m app.cli tune [--apply]                   # grid-search hyperparameters on walk-forward MAE; --apply retrains with the winner
 python -m app.cli predict Georgia "Ohio State"    # spread + win prob by team name
+python -m app.cli picks                           # update + print this week's picks against the spread
 ```
 
 ## Key endpoints
 
-`/api/health`, `/api/model` (active run + backtest metrics), `/api/teams`, `/api/rankings?limit=25`, `/api/predict?team_a={id}&team_b={id}`, `POST /api/admin/refresh` (needs `X-Admin-Token` matching `ADMIN_TOKEN` in `.env`).
+`/api/health`, `/api/model` (active run + backtest metrics), `/api/teams`, `/api/rankings?limit=25`, `/api/predict?team_a={id}&team_b={id}`, `/api/picks`, `POST /api/admin/refresh` (needs `X-Admin-Token` matching `ADMIN_TOKEN` in `.env`).
 
 ## Platform
 

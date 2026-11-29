@@ -17,5 +17,6 @@ async function getJSON(path) {
 
 export const fetchModel = () => getJSON('/api/model')
 export const fetchTeams = () => getJSON('/api/teams')
+export const fetchPicks = () => getJSON('/api/picks')
 export const fetchPrediction = (a, b) =>
   getJSON(`/api/predict?team_a=${encodeURIComponent(a)}&team_b=${encodeURIComponent(b)}`)

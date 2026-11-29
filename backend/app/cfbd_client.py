@@ -59,5 +59,8 @@ class CFBDClient:
     def games(self, year: int, season_type: str = "regular") -> list[dict]:
         return self._get("/games", year=year, seasonType=season_type)
 
+    def lines(self, year: int, season_type: str = "regular") -> list[dict]:
+        return self._get("/lines", year=year, seasonType=season_type)
+
     def talent(self, year: int) -> list[dict]:
         return self._get("/talent", year=year)
