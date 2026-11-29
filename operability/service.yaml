@@ -1,0 +1,58 @@
+# Service manifest drafted by opfactory. Owner, tier, description, dependencies and journeys
+# are yours to edit (in the factory UI or services/<name>/service.yaml); the rest is detected.
+name: pcfb-backend
+repo: https://github.com/camdenrogers/pcfb
+owner: camdenrogers
+tier: tier-2
+environment: test
+description: A full-stack app that fits its own power-rating model on CollegeFootballData.com
+  data and predicts the point spread between any two FBS teams **if they played today
+  on a neutral field**.
+runtime:
+  language: python
+  language_version: '3.12'
+  framework: fastapi
+  server: uvicorn
+  entry_point: app.main:app
+  source_dir: backend
+deploy:
+  target: helm
+  path: deploy/charts/pcfb
+  also_found:
+  - compose
+  - kubernetes
+  ci: github-actions
+routes:
+- GET /api/health
+- GET /api/model
+- GET /api/predict
+- GET /api/rankings
+- GET /api/teams
+- POST /api/admin/refresh
+health_endpoint: /api/health
+dependencies:
+- name: postgres
+  kind: database
+  detected_from: 'dependencies: psycopg'
+- name: api.collegefootballdata.com
+  kind: http-api
+  detected_from: backend/app/config.py (httpx)
+journeys:
+- name: Get a matchup prediction
+  routes:
+  - GET /api/predict
+  slis:
+  - availability
+  - latency
+  probe:
+  - GET /api/teams
+  - GET /api/predict?team_a={id}&team_b={id}
+- name: Browse power ratings
+  routes:
+  - GET /api/rankings
+  - GET /api/teams
+  - GET /api/model
+  slis:
+  - availability
+  probe:
+  - GET /api/rankings?limit=25

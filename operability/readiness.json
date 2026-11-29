@@ -1,0 +1,170 @@
+{
+  "before": {
+    "score": 35,
+    "verified_score": 10,
+    "checks": [
+      {
+        "name": "traces_exported",
+        "weight": 10,
+        "state": "projected",
+        "evidence": "OpenTelemetry referenced in deploy/charts/pcfb/templates/otel-externalsecret.yaml"
+      },
+      {
+        "name": "metrics_exported",
+        "weight": 10,
+        "state": "projected",
+        "evidence": "OpenTelemetry referenced in deploy/charts/pcfb/templates/otel-externalsecret.yaml"
+      },
+      {
+        "name": "logs_exported",
+        "weight": 5,
+        "state": "projected",
+        "evidence": "OpenTelemetry referenced in deploy/charts/pcfb/templates/otel-externalsecret.yaml"
+      },
+      {
+        "name": "slo_per_journey",
+        "weight": 15,
+        "state": "fail",
+        "evidence": "no SLOs defined"
+      },
+      {
+        "name": "burn_rate_alerts",
+        "weight": 10,
+        "state": "fail",
+        "evidence": "no burn-rate alerts"
+      },
+      {
+        "name": "alert_runbooks",
+        "weight": 10,
+        "state": "fail",
+        "evidence": "no alerts to check"
+      },
+      {
+        "name": "dashboard",
+        "weight": 10,
+        "state": "fail",
+        "evidence": "no dashboard as code"
+      },
+      {
+        "name": "heartbeat_alert",
+        "weight": 5,
+        "state": "fail",
+        "evidence": "no alert when the service stops reporting"
+      },
+      {
+        "name": "owner_recorded",
+        "weight": 5,
+        "state": "fail",
+        "evidence": "no CODEOWNERS file"
+      },
+      {
+        "name": "health_endpoint",
+        "weight": 5,
+        "state": "pass",
+        "evidence": "/api/health, probes in deploy/charts/pcfb/templates/backend.yaml"
+      },
+      {
+        "name": "ci_cd",
+        "weight": 5,
+        "state": "pass",
+        "evidence": "github-actions pipelines"
+      },
+      {
+        "name": "alerting_proven",
+        "weight": 5,
+        "state": "fail",
+        "evidence": "prove an alert fires end to end with the fault-injection demo"
+      },
+      {
+        "name": "contact_point",
+        "weight": 5,
+        "state": "fail",
+        "evidence": "alerts have nowhere to go"
+      }
+    ]
+  },
+  "after": {
+    "score": 95,
+    "verified_score": 70,
+    "checks": [
+      {
+        "name": "traces_exported",
+        "weight": 10,
+        "state": "projected",
+        "evidence": "OpenTelemetry SDK installed and start command wrapped; traces export configured, arrival checked after deploy"
+      },
+      {
+        "name": "metrics_exported",
+        "weight": 10,
+        "state": "projected",
+        "evidence": "OpenTelemetry SDK installed and start command wrapped; metrics export configured, arrival checked after deploy"
+      },
+      {
+        "name": "logs_exported",
+        "weight": 5,
+        "state": "projected",
+        "evidence": "OpenTelemetry SDK installed and start command wrapped; logs export configured, arrival checked after deploy"
+      },
+      {
+        "name": "slo_per_journey",
+        "weight": 15,
+        "state": "pass",
+        "evidence": "3 OpenSLO SLOs covering 2/2 journeys"
+      },
+      {
+        "name": "burn_rate_alerts",
+        "weight": 10,
+        "state": "pass",
+        "evidence": "6 multi-window burn-rate alerts"
+      },
+      {
+        "name": "alert_runbooks",
+        "weight": 10,
+        "state": "pass",
+        "evidence": "7/7 alerts have a runbook"
+      },
+      {
+        "name": "dashboard",
+        "weight": 10,
+        "state": "pass",
+        "evidence": "dashboard defined in operability/terraform/dashboard.tf"
+      },
+      {
+        "name": "heartbeat_alert",
+        "weight": 5,
+        "state": "pass",
+        "evidence": "not-reporting alert on missing telemetry"
+      },
+      {
+        "name": "owner_recorded",
+        "weight": 5,
+        "state": "pass",
+        "evidence": ".github/CODEOWNERS present"
+      },
+      {
+        "name": "health_endpoint",
+        "weight": 5,
+        "state": "pass",
+        "evidence": "/api/health, probes in deploy/charts/pcfb/templates/backend.yaml"
+      },
+      {
+        "name": "ci_cd",
+        "weight": 5,
+        "state": "pass",
+        "evidence": "github-actions pipelines"
+      },
+      {
+        "name": "alerting_proven",
+        "weight": 5,
+        "state": "fail",
+        "evidence": "prove an alert fires end to end with the fault-injection demo"
+      },
+      {
+        "name": "contact_point",
+        "weight": 5,
+        "state": "pass",
+        "evidence": "contact point in operability/terraform/main.tf"
+      }
+    ]
+  }
+}

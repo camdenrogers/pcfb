@@ -1,0 +1,41 @@
+apiVersion: openslo/v1
+kind: SLO
+metadata:
+  name: pcfb-backend-get-a-matchup-prediction-latency
+  displayName: 'Get a matchup prediction: latency'
+  labels:
+    service: pcfb-backend
+    environment: test
+spec:
+  service: pcfb-backend
+  description: Share of requests served in under 0.5 s.
+  budgetingMethod: Occurrences
+  timeWindow:
+  - duration: 28d
+    isRolling: true
+  objectives:
+  - target: 0.95
+  indicator:
+    metadata:
+      name: pcfb-backend-get-a-matchup-prediction-latency
+    spec:
+      ratioMetric:
+        counter: true
+        good:
+          metricSource:
+            type: OpenTelemetry
+            spec:
+              metric: http.server.request.duration
+              attributes: &id001
+                service.name: pcfb-backend
+                deployment.environment.name: test
+              routes: &id002
+              - GET /api/predict
+              condition: duration <= 0.5s
+        total:
+          metricSource:
+            type: OpenTelemetry
+            spec:
+              metric: http.server.request.duration
+              attributes: *id001
+              routes: *id002
