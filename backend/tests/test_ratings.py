@@ -119,3 +119,65 @@ def test_win_probability():
 def test_params_roundtrip():
     p = ModelParams(prior_weight=4.0)
     assert ModelParams.from_dict({**p.to_dict(), "unknown": 1}) == p
+
+
+# ---------------------------------------------------------------- efficiency blend + returning production
+from app.model.ratings import (  # noqa: E402
+    Ratings,
+    blend_ratings,
+    blended_walk_forward,
+    build_priors,
+    efficiency_params,
+    walk_forward,
+)
+
+
+def _rand_ratings(seed, teams, scale):
+    rng = np.random.default_rng(seed)
+    return Ratings(mu=float(rng.normal(25, 2)), hfa=float(rng.normal(3, 0.5)),
+                   offense={t: float(rng.normal(0, scale)) for t in teams},
+                   defense={t: float(rng.normal(0, scale)) for t in teams})
+
+
+def test_blend_ratings_reproduces_blended_margins_and_points_totals():
+    teams = list(range(1, 9))
+    pts, ppa, sr = _rand_ratings(1, teams, 7), _rand_ratings(2, teams, 9), _rand_ratings(3, teams, 4)
+    params = ModelParams()
+    b = blend_ratings(pts, {"ppa": ppa, "success_rate": sr}, params)
+    for a, c in [(1, 2), (3, 7), (8, 4)]:
+        for home in (None, a, c):
+            want = (params.blend_points * pts.predict_margin(a, c, home)
+                    + params.blend_ppa * ppa.predict_margin(a, c, home)
+                    + params.blend_success * sr.predict_margin(a, c, home))
+            assert b.predict_margin(a, c, home) == pytest.approx(want)
+        assert sum(b.project(a, c)) == pytest.approx(sum(pts.project(a, c)))
+
+
+def test_blend_ratings_without_efficiency_is_points_model():
+    pts = _rand_ratings(1, [1, 2, 3], 7)
+    assert blend_ratings(pts, {}, ModelParams()) is pts
+
+
+def test_returning_production_moves_only_the_offense_prior():
+    params = ModelParams(returning_coef=2.0)
+    base = build_priors([1, 2], None, {}, params)
+    moved = build_priors([1, 2], None, {}, params, {1: 1.5})
+    assert moved[1][0] == pytest.approx(base[1][0] + 3.0)
+    assert moved[1][1] == base[1][1]
+    assert moved[2] == base[2]
+
+
+def test_efficiency_params_turn_off_damping_and_returning_bump():
+    for stat in ("ppa", "success_rate"):
+        p = efficiency_params(ModelParams(), stat)
+        assert p.blowout_cap == 0.0 and p.returning_coef == 0.0
+    with pytest.raises(ValueError):
+        efficiency_params(ModelParams(), "nope")
+
+
+def test_blended_walk_forward_without_efficiency_matches_points_walk_forward():
+    off, dfn = make_truth(n=12)
+    seasons = [synthetic_season(2023, off, dfn, seed=1), synthetic_season(2024, off, dfn, seed=2)]
+    a = walk_forward(seasons, ModelParams(), [2024])
+    b = blended_walk_forward(seasons, {}, ModelParams(), [2024])
+    assert [p for _, p in a[2024]] == [p for _, p in b[2024]]

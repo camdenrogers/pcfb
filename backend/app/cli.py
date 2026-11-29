@@ -4,7 +4,7 @@
     python -m app.cli ingest --seasons 2023 2024 2025
     python -m app.cli train
     python -m app.cli backtest
-    python -m app.cli tune --apply            # grid-search hyperparameters on walk-forward MAE
+    python -m app.cli tune --apply            # grid-search the points model's hyperparameters on walk-forward MAE
     python -m app.cli predict Georgia "Ohio State"
     python -m app.cli picks                   # update and print this week's picks against the spread
 """
@@ -43,7 +43,7 @@ def main(argv: list[str] | None = None) -> None:
     from . import pipeline
     from .db import SessionLocal, init_db
     from .model import service
-    from .model.ratings import ModelParams, summarize, tune, walk_forward
+    from .model.ratings import ModelParams, blended_walk_forward, summarize, tune, walk_forward
 
     init_db()
     if args.cmd == "init-db":
@@ -67,10 +67,14 @@ def main(argv: list[str] | None = None) -> None:
         if args.cmd == "backtest":
             from .model.picks import ats_backtest
 
-            preds = walk_forward(data, base, evals)
             with SessionLocal() as s:
+                efficiency = service.load_efficiency(s, data)
                 spreads = service._closing_spreads(s, evals)
-            _print({"params": base.to_dict(), "seasons": evals, **summarize(preds).to_dict(),
+            preds = blended_walk_forward(data, efficiency, base, evals)
+            _print({"params": base.to_dict(), "seasons": evals,
+                    "model": "points + efficiency blend" if efficiency else "points only",
+                    **summarize(preds).to_dict(),
+                    "previous_model": summarize(walk_forward(data, base.replace(returning_coef=0.0), evals)).to_dict(),
                     "ats": ats_backtest(preds, spreads) if spreads else None})
         else:
             best, res, _ = tune(data, base, eval_seasons=evals,

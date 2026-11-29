@@ -22,7 +22,7 @@ class Settings:
     cfbd_base_url: str = os.getenv("CFBD_BASE_URL", "https://api.collegefootballdata.com")
     admin_token: str = os.getenv("ADMIN_TOKEN", "")
     # How many seasons (including the current one) to ingest and chain through the model.
-    history_seasons: int = int(os.getenv("HISTORY_SEASONS", "4"))
+    history_seasons: int = int(os.getenv("HISTORY_SEASONS", "10"))
     # If > 0, re-ingest the current season and retrain every N hours while the API runs.
     refresh_interval_hours: float = float(os.getenv("REFRESH_INTERVAL_HOURS", "0"))
     # On startup, ingest + train automatically if no model exists yet.

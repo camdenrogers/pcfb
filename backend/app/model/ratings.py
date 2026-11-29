@@ -68,6 +68,14 @@ class ModelParams:
     hfa_prior: float = 2.5  # prior for home-field advantage (points of margin)
     hfa_prior_weight: float = 10.0
     fcs_prior_net: float = -25.0  # prior net rating of the pooled FCS team
+    # Offense prior moves this many points per SD of returning production (share of last season's
+    # offensive PPA that returns). Chosen on 2018-2022 walk-forward, validated on 2023-2024.
+    returning_coef: float = 2.0
+    # Final margin = blend of the points, EPA/play and success-rate ratings (weights fitted on
+    # 2018-2024 walk-forward predictions; see README). Used only when efficiency data exists.
+    blend_points: float = 0.817
+    blend_ppa: float = 0.038
+    blend_success: float = 0.363
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -114,6 +122,7 @@ class SeasonData:
     teams: list[int]  # FBS team ids for this season
     games: list[GameRecord]  # completed games (non-FBS teams mapped to FCS_KEY)
     talent_z: dict[int, float] = field(default_factory=dict)
+    returning_z: dict[int, float] = field(default_factory=dict)  # returning production, z-scored
 
 
 @dataclass
@@ -210,6 +219,7 @@ def build_priors(
     prev: Ratings | None,
     talent_z: Mapping[int, float],
     params: ModelParams,
+    returning_z: Mapping[int, float] | None = None,
 ) -> dict[int, tuple[float, float]]:
     priors: dict[int, tuple[float, float]] = {}
     for t in teams:
@@ -222,6 +232,8 @@ def build_priors(
         if t != FCS_KEY and t in talent_z:
             bump = params.talent_coef * talent_z[t] / 2
             po, pd = po + bump, pd + bump
+        if returning_z and t in returning_z:
+            po += params.returning_coef * returning_z[t]
         priors[t] = (po, pd)
     return priors
 
@@ -233,7 +245,7 @@ def fit_season(
     games: Sequence[GameRecord] | None = None,
 ) -> Ratings:
     teams = list(sd.teams) + [FCS_KEY]
-    priors = build_priors(teams, prev, sd.talent_z, params)
+    priors = build_priors(teams, prev, sd.talent_z, params, sd.returning_z)
     return fit_ratings(sd.games if games is None else games, priors, params, teams)
 
 
@@ -286,7 +298,7 @@ def walk_forward(
     for sd in ordered:
         if sd.season in eval_set and sd.games:
             teams = list(sd.teams) + [FCS_KEY]
-            priors = build_priors(teams, prev, sd.talent_z, params)
+            priors = build_priors(teams, prev, sd.talent_z, params, sd.returning_z)
             preds: list[tuple[GameRecord, float]] = []
             for o in sorted({g.order for g in sd.games}):
                 train = [g for g in sd.games if g.order < o]
@@ -352,6 +364,79 @@ def tune(
             progress(i, len(combos), dict(zip(names, combo)), res.mae)
     assert best is not None
     return best[0], best[1], history
+
+
+# --------------------------------------------------------------------------
+# Efficiency ratings and the blend
+# --------------------------------------------------------------------------
+
+EFFICIENCY_STATS = ("ppa", "success_rate")  # per-play offensive stats, x100, garbage time excluded
+
+
+def efficiency_params(base: ModelParams, stat: str) -> ModelParams:
+    """Settings for an opponent-adjusted rating of a per-play stat (x100), scaled from the points model.
+
+    Same recency and carryover as the points model; no blowout damping; no returning-production bump
+    (validated that way). PPA/play x100 is roughly 1/0.7 of points; success rate is a percentage.
+    """
+    if stat == "ppa":
+        return base.replace(blowout_cap=0.0, league_avg_points=15.0, talent_coef=base.talent_coef / 0.7,
+                            fcs_prior_net=-25.0 / 0.7, hfa_prior=2.5 / 0.7, returning_coef=0.0)
+    if stat == "success_rate":
+        return base.replace(blowout_cap=0.0, league_avg_points=42.0, talent_coef=3.0,
+                            fcs_prior_net=-12.0, hfa_prior=1.5, returning_coef=0.0)
+    raise ValueError(stat)
+
+
+def blend_weights(params: ModelParams) -> dict[str, float]:
+    return {"points": params.blend_points, "ppa": params.blend_ppa, "success_rate": params.blend_success}
+
+
+def blend_ratings(points: Ratings, others: Mapping[str, Ratings], params: ModelParams) -> Ratings:
+    """One Ratings whose margins are the blend and whose totals are the points model's.
+
+    For each team, net = sum of weight x (offense + defense) over the models, and the scoring
+    tendency (offense - defense) comes from the points model alone. Splitting them back into
+    offense = (net + tendency)/2 and defense = (net - tendency)/2 reproduces both exactly, since a
+    neutral-site margin depends only on net and a total only on mu and tendency.
+    """
+    if not others:
+        return points
+    w = blend_weights(params)
+    teams = set(points.offense) | set(points.defense)
+    offense, defense = {}, {}
+    for t in teams:
+        net = w["points"] * points.net(t) + sum(w[k] * r.net(t) for k, r in others.items())
+        tendency = points.offense.get(t, 0.0) - points.defense.get(t, 0.0)
+        offense[t], defense[t] = (net + tendency) / 2, (net - tendency) / 2
+    hfa = w["points"] * points.hfa + sum(w[k] * r.hfa for k, r in others.items())
+    return Ratings(mu=points.mu, hfa=hfa, offense=offense, defense=defense, games_played=points.games_played)
+
+
+def blended_walk_forward(
+    points: Sequence[SeasonData],
+    efficiency: Mapping[str, Sequence[SeasonData]],
+    params: ModelParams,
+    eval_seasons: Iterable[int] | None = None,
+) -> dict[int, list[tuple[GameRecord, float]]]:
+    """``walk_forward`` for the blended model. Games missing efficiency data use the points prediction."""
+    eval_seasons = None if eval_seasons is None else list(eval_seasons)
+    base = walk_forward(points, params, eval_seasons)
+    if not efficiency:
+        return base
+    w = blend_weights(params)
+    eff = {k: {g.game_id: p for items in walk_forward(sds, efficiency_params(params, k), eval_seasons).values()
+               for g, p in items}
+           for k, sds in efficiency.items()}
+    out: dict[int, list[tuple[GameRecord, float]]] = {}
+    for season, items in base.items():
+        preds = []
+        for g, p in items:
+            if all(g.game_id in e for e in eff.values()):
+                p = w["points"] * p + sum(w[k] * eff[k][g.game_id] for k in eff)
+            preds.append((g, p))
+        out[season] = preds
+    return out
 
 
 def win_probability(margin: float, sigma: float) -> float:

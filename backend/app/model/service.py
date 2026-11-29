@@ -10,7 +10,17 @@ from datetime import date, datetime, timedelta, timezone
 from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
-from ..models import Game, GameLine, ModelRun, Team, TeamRating, TeamSeason, TeamTalent
+from ..models import (
+    Game,
+    GameLine,
+    ModelRun,
+    ReturningProduction,
+    Team,
+    TeamGameStat,
+    TeamRating,
+    TeamSeason,
+    TeamTalent,
+)
 from .picks import ats_backtest, market_spread
 from .ratings import (
     DEFAULT_SIGMA,
@@ -19,6 +29,9 @@ from .ratings import (
     ModelParams,
     Ratings,
     SeasonData,
+    blend_ratings,
+    blended_walk_forward,
+    efficiency_params,
     fit_chain,
     summarize,
     walk_forward,
@@ -78,6 +91,14 @@ def load_season(session: Session, season: int) -> tuple[SeasonData, datetime | N
         sd = statistics.pstdev(talent.values()) or 1.0
         talent_z = {t: (talent[t] - mean) / sd if t in talent else MISSING_TALENT_Z for t in fbs}
 
+    returning = {names[r.team]: r.percent_ppa for r in session.scalars(
+        select(ReturningProduction).where(ReturningProduction.season == season)) if r.team in names and r.percent_ppa is not None}
+    returning_z: dict[int, float] = {}
+    if len(returning) >= 10:
+        mean = statistics.fmean(returning.values())
+        sd = statistics.pstdev(returning.values()) or 1.0
+        returning_z = {t: (v - mean) / sd for t, v in returning.items()}
+
     latest = max((g for g in rows if g.start_date), key=lambda g: g.start_date, default=None)
     through_date = latest.start_date if latest else None
     if latest is None:
@@ -86,7 +107,51 @@ def load_season(session: Session, season: int) -> tuple[SeasonData, datetime | N
         label = "Postseason"
     else:
         label = f"Week {latest.week}"
-    return SeasonData(season, sorted(fbs), games, talent_z), through_date, label
+    return SeasonData(season, sorted(fbs), games, talent_z, returning_z), through_date, label
+
+
+STAT_COLUMNS = {"ppa": ("off_ppa", "def_ppa"), "success_rate": ("off_success_rate", "def_success_rate")}
+
+
+def load_efficiency(session: Session, seasons: list[SeasonData]) -> dict[str, list[SeasonData]]:
+    """Per-play stat versions of each season: the same games, with 'points' = 100 x each offense's stat.
+
+    A team's offense value comes from its own row, or else from the opponent's defense row (FCS
+    teams have no row of their own). Returns {} if no season has advanced stats.
+    """
+    from dataclasses import replace
+
+    out: dict[str, list[SeasonData]] = {k: [] for k in STAT_COLUMNS}
+    have_any = False
+    for sd in seasons:
+        stats: dict[int, dict[str, TeamGameStat]] = {}
+        for r in session.scalars(select(TeamGameStat).where(TeamGameStat.season == sd.season)):
+            stats.setdefault(r.game_id, {})[r.team] = r
+        have_any = have_any or bool(stats)
+        teams_by_game = dict(
+            (gid, (h, a)) for gid, h, a in session.execute(
+                select(Game.id, Game.home_team, Game.away_team).where(Game.season == sd.season))
+        )
+        for key, (off_col, def_col) in STAT_COLUMNS.items():
+            games = []
+            for g in sd.games:
+                per = stats.get(g.game_id)
+                if not per or g.game_id not in teams_by_game:
+                    continue
+                hn, an = teams_by_game[g.game_id]
+
+                def offense(team, other):
+                    if team in per and getattr(per[team], off_col) is not None:
+                        return getattr(per[team], off_col)
+                    if other in per:
+                        return getattr(per[other], def_col)
+                    return None
+
+                hv, av = offense(hn, an), offense(an, hn)
+                if hv is not None and av is not None:
+                    games.append(replace(g, home_points=100.0 * hv, away_points=100.0 * av))
+            out[key].append(SeasonData(sd.season, sd.teams, games, sd.talent_z))
+    return out if have_any else {}
 
 
 def load_all(session: Session) -> list[tuple[SeasonData, datetime | None, str | None]]:
@@ -111,17 +176,24 @@ def train(session: Session, params: ModelParams | None = None, run_backtest: boo
     current, through_date, through_label = loaded[-1]
     params = params or active_params(session) or ModelParams()
 
-    finals = fit_chain(data, params)
-    ratings = finals[current.season]
+    efficiency = load_efficiency(session, data)
+    points_final = fit_chain(data, params)[current.season]
+    others = {k: fit_chain(sds, efficiency_params(params, k))[current.season] for k, sds in efficiency.items()}
+    ratings = blend_ratings(points_final, others, params)
 
     metrics: dict = {}
     sigma = DEFAULT_SIGMA
     if run_backtest:
         eval_seasons = [d.season for d in data[1:] if d.games][-BACKTEST_SEASONS:]
         if eval_seasons:
-            preds = walk_forward(data, params, eval_seasons)
+            preds = blended_walk_forward(data, efficiency, params, eval_seasons)
             bt = summarize(preds)
-            metrics = {"backtest": bt.to_dict(), "backtest_seasons": eval_seasons}
+            metrics = {"backtest": bt.to_dict(), "backtest_seasons": eval_seasons,
+                       "model": "points + efficiency blend" if efficiency else "points only"}
+            if efficiency:
+                # The model before efficiency and returning production, for comparison.
+                prev_model = params.replace(returning_coef=0.0)
+                metrics["backtest_previous_model"] = summarize(walk_forward(data, prev_model, eval_seasons)).to_dict()
             spreads = _closing_spreads(session, eval_seasons)
             if spreads:
                 metrics["ats"] = ats_backtest(preds, spreads)
