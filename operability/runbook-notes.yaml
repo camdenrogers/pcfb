@@ -1,0 +1,81 @@
+# Repo-specific runbook notes drafted by the opfactory agent. Every item cites the file it
+# came from. Review and edit freely: the factory reuses this file instead of redrafting it.
+slo_checks:
+- text: 'Probe the test journeys directly: `https://test.probablycollegefootball.com/api/rankings?limit=25`,
+    `/api/teams`, then `/api/predict?team_a={id}&team_b={id}` with two ids from `/api/teams`.'
+  evidence: docs/platform.md
+- text: Do not trust `/api/health` alone. It never queries the database and is excluded from telemetry
+    (`OTEL_PYTHON_EXCLUDED_URLS=api/health`). A green health check says nothing about Postgres or the
+    model.
+  evidence: deploy/charts/pcfb/templates/backend.yaml
+- text: Hit `/api/model` to confirm an active model run exists, and check its season and data-through
+    date. Predict and rankings depend on a trained model.
+  evidence: README.md
+- text: 'Open the tunnel and leave it running: `./scripts/tunnel.sh`. In a second terminal, run `./scripts/kubeconfig.sh`,
+    then `export KUBECONFIG=~/.kube/pcfb.yaml`, then `kubectl get nodes` and `kubectl get applications
+    -n argocd`.'
+  evidence: docs/platform.md
+- text: 'Check which commit test is running, to correlate with a recent merge: `git fetch && git show
+    origin/env/test:DEPLOYED_SHA`.'
+  evidence: docs/platform.md
+- text: 'Backend runs `replicas: 1`. Any pod restart or node loss shows up as a full availability drop,
+    not partial errors.'
+  evidence: deploy/charts/pcfb/templates/backend.yaml
+outage_checks:
+- text: 'Confirm whether the site is actually down: load `https://test.probablycollegefootball.com`. If
+    it serves, suspect telemetry export rather than the app.'
+  evidence: docs/platform.md
+- text: 'Telemetry goes over OTLP to `https://otel-gateway-616934697611.us-central1.run.app` every 60
+    s. The `otel-exporter-otlp-headers` secret is `optional: true`. If it is missing, pods still start
+    but export can fail silently.'
+  evidence: deploy/charts/pcfb/templates/_helpers.tpl
+- text: 'Check both nodes: `kubectl get nodes`. If `./scripts/tunnel.sh` fails with `no server instance
+    found`, the pcfb-server Spot VM is down and nothing can be scheduled.'
+  evidence: scripts/tunnel.sh
+- text: 'Check ArgoCD sync and health of the test app: `kubectl get applications -n argocd`.'
+  evidence: docs/platform.md
+- text: "Public traffic flows Cloudflare edge \u2192 cloudflared (namespace `cloudflared`) \u2192 frontend\
+    \ \u2192 backend. Backend only accepts traffic from frontend pods."
+  evidence: deploy/charts/pcfb/templates/networkpolicy.yaml
+causes:
+- cause: Spot VM preemption of pcfb-server (single control plane, one zone)
+  signal: Kubernetes API unreachable, about 2 min 15 s in testing. Longer if the zone has no Spot capacity.
+    Pods on that node are offline.
+  evidence: docs/platform.md
+- cause: 'No trained model or stale data: chart sets `AUTO_BOOTSTRAP=false` and `REFRESH_INTERVAL_HOURS=0`,
+    so only the `pcfb-refresh` CronJob refreshes data'
+  signal: '`/api/model` is empty or stale while `/api/health` is OK. Refresh job failed (`backoffLimit:
+    2`, `activeDeadlineSeconds: 1800`).'
+  evidence: deploy/charts/pcfb/templates/cronjob.yaml
+- cause: Database (Neon pcfb-test) unreachable or wrong `DATABASE_URL` from secret `database-url-test`
+  signal: Data endpoints fail while `/api/health` passes, because health doesn't touch the DB.
+  evidence: deploy/charts/pcfb/templates/externalsecret.yaml
+- cause: CFBD API key invalid or CFBD unavailable (secret `cfbd-api-key`)
+  signal: Refresh job fails. Serving continues on the last model, with data going stale.
+  evidence: deploy/charts/pcfb/templates/externalsecret.yaml
+- cause: Cloudflare tunnel down or token invalid
+  signal: Public URL fails while backend and frontend pods are Ready.
+  evidence: docs/platform.md
+- cause: OTLP exporter headers secret missing or gateway down
+  signal: Heartbeat alert fires but the site serves normally.
+  evidence: deploy/charts/pcfb/templates/_helpers.tpl
+recovery:
+- text: 'Refresh data and retrain now: `kubectl create job -n pcfb-test refresh-$(date +%s) --from=cronjob/pcfb-refresh`.
+    The docs show this for `pcfb-prod`; swap in the namespace you need.'
+  evidence: docs/platform.md
+- text: 'Re-sync secrets and restart the backend: `kubectl annotate externalsecret -n pcfb-test pcfb-secrets
+    force-sync=$(date +%s) --overwrite`, then `kubectl rollout restart -n pcfb-test deploy/backend`.'
+  evidence: docs/platform.md
+- text: 'Fix the DB URL: reset the `pcfb` role password in Neon, run `./scripts/sync-secrets.sh neon test`,
+    then re-sync secrets and restart the backend.'
+  evidence: docs/platform.md
+- text: 'Fix the tunnel: refresh the token in Cloudflare, run `./scripts/sync-secrets.sh tunnel`, then
+    `kubectl annotate externalsecret -n cloudflared tunnel-token force-sync=$(date +%s) --overwrite` and
+    `kubectl rollout restart -n cloudflared deploy/cloudflared`.'
+  evidence: docs/platform.md
+- text: Lost VMs need no action. The managed instance groups recreate them and they rejoin as the same
+    nodes. Wait, then re-run `./scripts/tunnel.sh`.
+  evidence: docs/platform.md
+- text: 'Prod only: roll back by running `git revert` on the latest commit on `env/prod` and pushing.
+    Force pushes are blocked.'
+  evidence: docs/platform.md

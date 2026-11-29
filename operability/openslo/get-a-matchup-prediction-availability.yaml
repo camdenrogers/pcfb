@@ -1,0 +1,41 @@
+apiVersion: openslo/v1
+kind: SLO
+metadata:
+  name: pcfb-backend-get-a-matchup-prediction-availability
+  displayName: 'Get a matchup prediction: availability'
+  labels:
+    service: pcfb-backend
+    environment: test
+spec:
+  service: pcfb-backend
+  description: Share of requests that don't fail with a 5xx.
+  budgetingMethod: Occurrences
+  timeWindow:
+  - duration: 28d
+    isRolling: true
+  objectives:
+  - target: 0.995
+  indicator:
+    metadata:
+      name: pcfb-backend-get-a-matchup-prediction-availability
+    spec:
+      ratioMetric:
+        counter: true
+        good:
+          metricSource:
+            type: OpenTelemetry
+            spec:
+              metric: http.server.request.duration
+              attributes: &id001
+                service.name: pcfb-backend
+                deployment.environment.name: test
+              routes: &id002
+              - GET /api/predict
+              condition: http.response.status_code < 500
+        total:
+          metricSource:
+            type: OpenTelemetry
+            spec:
+              metric: http.server.request.duration
+              attributes: *id001
+              routes: *id002
