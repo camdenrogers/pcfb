@@ -38,6 +38,7 @@ resource "google_secret_manager_secret_iam_member" "external_secrets" {
     "admin-token-prod",
     "database-url-test",
     "database-url-prod",
+    "opfactory-ingest-key",
   ])
 
   secret_id = google_secret_manager_secret.this[each.value].id
