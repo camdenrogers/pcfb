@@ -25,6 +25,7 @@ deploy:
 routes:
 - GET /api/health
 - GET /api/model
+- GET /api/picks
 - GET /api/predict
 - GET /api/rankings
 - GET /api/teams
